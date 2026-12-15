@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://jeremydaaxel.github.io/wolfrium/sitemap.xml

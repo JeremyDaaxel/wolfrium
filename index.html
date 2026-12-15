@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wolfrium · WOLF RPG emulator / player for Android</title>
+<meta name="description" content="Play WOLF RPG Editor (ウディタ) games on Android with Wolfrium, a native WOLF RPG player. No Windows emulation, no setup, ~60 fps. A faster alternative to Winlator. Free APK download.">
+<meta name="keywords" content="WOLF RPG emulator, WOLF RPG Android, WOLF RPG Editor Android, play WOLF RPG games on Android, ウディタ Android, Woditor, Winlator alternative, JoiPlay alternative, Wolfrium">
+<link rel="canonical" href="https://jeremydaaxel.github.io/wolfrium/">
+<meta name="theme-color" content="#120e0c">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Wolfrium">
+<meta property="og:title" content="Wolfrium · Play WOLF RPG games on Android">
+<meta property="og:description" content="Native WOLF RPG Editor player for Android. No Windows emulation, opens in seconds, ~60 fps.">
+<meta property="og:url" content="https://jeremydaaxel.github.io/wolfrium/">
+<meta property="og:image" content="https://jeremydaaxel.github.io/wolfrium/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Wolfrium",
+  "alternateName": ["Wolfrium WOLF RPG player", "WOLF RPG emulator for Android"],
+  "description": "Native player for WOLF RPG Editor games on Android. Runs the game's data directly, without emulating Windows.",
+  "operatingSystem": "Android 8.0+",
+  "applicationCategory": "GameApplication",
+  "softwareVersion": "0.3.0-beta.1",
+  "url": "https://jeremydaaxel.github.io/wolfrium/",
+  "downloadUrl": "https://github.com/JeremyDaaxel/wolfrium/releases/latest",
+  "image": "https://jeremydaaxel.github.io/wolfrium/img/og.jpg",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "JeremyDaaxel", "url": "https://github.com/JeremyDaaxel" },
+  "sameAs": ["https://github.com/JeremyDaaxel/wolfrium"]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    { "@type": "Question", "name": "How do I play WOLF RPG games on Android?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Install the Wolfrium APK from the GitHub releases page, copy the game's folder to your phone and open it with + Open folder. Wolfrium adds it to your library and you play." } },
+    { "@type": "Question", "name": "Is there a WOLF RPG emulator for Android?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Wolfrium plays WOLF RPG Editor games on Android. It is not a Windows emulator like Winlator: it is a native player that reads the game's data and runs it directly, so it starts in seconds and runs at about 60 fps." } },
+    { "@type": "Question", "name": "Does Wolfrium work with WOLF RPG Editor 3 and WOLF RPG Pro games?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Partly. WOLF 1 and 2 games have the best support. WOLF 3 and Pro games are in development: some start and play, but there are more differences." } },
+    { "@type": "Question", "name": "Does Wolfrium play RPG Maker games?",
+      "acceptedAnswer": { "@type": "Answer", "text": "No. Wolfrium is only for games made with WOLF RPG Editor (ウディタ)." } }
+  ]
+}
+</script>
+
+<style>
+  :root {
+    --bg: #120e0c;
+    --panel: #1c1714;
+    --line: #2e2622;
+    --ink: #f6efe9;
+    --muted: #b3a69c;
+    --accent: #ff6a2b;
+    --accent-2: #ff3d6e;
+    --good: #48c774;
+    --warn: #f2b84b;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 20px; }
+  .brand img { width: 36px; height: 36px; }
+  nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
+  nav a:hover { color: var(--ink); }
+
+  .hero { text-align: center; padding: 40px 0 28px; }
+  .hero .logo { width: 112px; height: 112px; filter: drop-shadow(0 10px 40px rgba(255,90,40,.35)); }
+  .hero h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.1; margin: 18px 0 12px; letter-spacing: -0.02em; }
+  .hero h1 span { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.lead { color: var(--muted); font-size: clamp(17px, 2.4vw, 20px); max-width: 680px; margin: 0 auto 28px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 14px; font-weight: 600; text-decoration: none; font-size: 16px; }
+  .btn.primary { background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 8px 30px rgba(255,80,50,.35); }
+  .btn.ghost { border: 1px solid var(--line); color: var(--ink); background: var(--panel); }
+  .btn svg { width: 20px; height: 20px; }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 14px; }
+
+  .banner { margin: 36px 0 0; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); }
+  .banner img { display: block; width: 100%; height: auto; }
+
+  section { padding: 56px 0 8px; }
+  section h2 { font-size: clamp(24px, 3.6vw, 32px); margin: 0 0 8px; letter-spacing: -0.01em; }
+  section .sub { color: var(--muted); margin: 0 0 24px; }
+
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .card .icon { font-size: 24px; margin-bottom: 8px; }
+
+  .compat { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .pill { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; }
+  .pill.good { background: rgba(72,199,116,.14); color: var(--good); }
+  .pill.warn { background: rgba(242,184,75,.14); color: var(--warn); }
+
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 13px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font-weight: 600; font-size: 14px; }
+  td:first-child { color: var(--muted); white-space: nowrap; }
+  td.us { color: var(--ink); font-weight: 600; }
+  .table-scroll { overflow-x: auto; border-radius: 16px; }
+
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  ol.steps li { counter-increment: s; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 20px 20px 64px; position: relative; color: var(--muted); }
+  ol.steps li b { color: var(--ink); display: block; margin-bottom: 4px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 20px; top: 18px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin-bottom: 10px; }
+  summary { cursor: pointer; font-weight: 600; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; }
+  details[open] summary::after { content: "−"; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+
+  .es { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; color: var(--muted); }
+  .es b { color: var(--ink); }
+
+  footer { color: var(--muted); font-size: 14px; padding: 56px 0 40px; text-align: center; }
+  footer a { color: var(--muted); }
+  code { background: #2a221e; padding: 1px 6px; border-radius: 6px; font-size: .92em; }
+
+  @media (max-width: 560px) { nav a.hide-sm { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./"><img src="img/logo.png" alt="" width="36" height="36">Wolfrium</a>
+    <nav>
+      <a class="hide-sm" href="#why">Why Wolfrium</a>
+      <a class="hide-sm" href="#faq">FAQ</a>
+      <a href="https://github.com/JeremyDaaxel/wolfrium">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <img class="logo" src="img/logo.png" alt="Wolfrium logo" width="112" height="112">
+      <h1>Play <span>WOLF RPG</span> games<br>on Android</h1>
+      <p class="lead">Wolfrium is a native <b>WOLF RPG Editor</b> (ウディタ) player for Android. No Windows emulation, no containers, no setup: open the game's folder and play.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Download APK
+        </a>
+        <a class="btn ghost" href="https://github.com/JeremyDaaxel/wolfrium">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          View on GitHub
+        </a>
+      </div>
+      <p class="meta">Free · Beta 0.3.0 · Android 8.0+ · English and Spanish</p>
+      <div class="banner"><img src="img/banner.jpg" alt="Wolfrium, WOLF RPG player for Android. Beta available now" width="1600" height="400"></div>
+    </div>
+
+    <section id="features">
+      <h2>A WOLF RPG player made for phones</h2>
+      <p class="sub">Wolfrium is not a Windows emulator. It reads the game's maps, databases, events, pictures and sound, and runs them directly.</p>
+      <div class="grid">
+        <div class="card"><div class="icon">⚡</div><h3>Starts in seconds</h3><p>No Windows to boot. Around 60 fps even in heavy games on a mid-range phone.</p></div>
+        <div class="card"><div class="icon">🎮</div><h3>Touch gamepad</h3><p>Buttons designed for WOLF games, which you can move and resize. Keyboards and controllers work too.</p></div>
+        <div class="card"><div class="icon">📚</div><h3>Game library</h3><p>Your games with their covers, in one place. Encrypted <code>.wolf</code> archives are supported.</p></div>
+        <div class="card"><div class="icon">🈂️</div><h3>Japanese file names</h3><p>No broken text and no locale tricks: the game's data is read as it is.</p></div>
+      </div>
+    </section>
+
+    <section id="compat">
+      <h2>Compatibility</h2>
+      <p class="sub">Every behaviour is compared against the original PC <code>Game.exe</code>. It is a beta: if a game behaves differently than on PC, that is a bug to fix.</p>
+      <div class="compat">
+        <div class="card"><span class="pill good">Best support</span><h3>WOLF RPG Editor 1 &amp; 2</h3><p>Many games play well, though there can still be bugs.</p></div>
+        <div class="card"><span class="pill warn">In development</span><h3>WOLF RPG Editor 3 &amp; Pro</h3><p>Some games start and play, but there are more differences.</p></div>
+      </div>
+    </section>
+
+    <section id="why">
+      <h2>Why not Winlator?</h2>
+      <p class="sub">Winlator and similar apps run the Windows <code>Game.exe</code> inside an emulated PC. It can work, but at a cost.</p>
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th></th><th>Wolfrium</th><th>Winlator</th></tr></thead>
+        <tbody>
+          <tr><td>To the title screen</td><td class="us">Seconds</td><td>Over a minute, after installing Windows and creating a container</td></tr>
+          <tr><td>Controls</td><td class="us">Touch buttons made for WOLF</td><td>The screen acts as a mouse; confirm and cancel keys often don't reach the game</td></tr>
+          <tr><td>Memory</td><td class="us">A regular app</td><td>A whole emulated Windows</td></tr>
+          <tr><td>GPU</td><td class="us">Any Android phone</td><td>Fine on Adreno, frequent problems on Mali</td></tr>
+          <tr><td>Japanese names</td><td class="us">No problem</td><td>Broken text, or the game won't start</td></tr>
+          <tr><td>Setup</td><td class="us">None</td><td>Drivers, containers, control profiles…</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section id="how">
+      <h2>How to play</h2>
+      <p class="sub">Wolfrium does not include any games. You need the game's files.</p>
+      <ol class="steps">
+        <li><b>Install the APK</b>Download it from the <a href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">Releases page</a> and open it on your phone.</li>
+        <li><b>Copy the game</b>Put the unpacked WOLF RPG game folder anywhere on your phone.</li>
+        <li><b>Open the folder</b>In Wolfrium, tap <b style="display:inline">+ Open folder</b>, pick the game and play.</li>
+      </ol>
+    </section>
+
+    <section id="faq">
+      <h2>FAQ</h2>
+      <div style="height:16px"></div>
+      <details><summary>How do I play WOLF RPG games on Android?</summary>
+        <p>Install Wolfrium, copy the game's folder to your phone and open it with <b>+ Open folder</b>. The game is added to your library, ready to play.</p></details>
+      <details><summary>Is Wolfrium a WOLF RPG emulator?</summary>
+        <p>Not exactly. Emulators like Winlator run the Windows <code>Game.exe</code> inside an emulated PC. Wolfrium is a native player: it runs the game's data directly, which is why it starts in seconds and runs at about 60 fps.</p></details>
+      <details><summary>Does it work with WOLF RPG Editor 3 and WOLF RPG Pro games?</summary>
+        <p>Partly. WOLF 1 and 2 games have the best support; WOLF 3 and Pro games are in development.</p></details>
+      <details><summary>Does it work with RPG Maker games?</summary>
+        <p>No. Wolfrium is only for games made with WOLF RPG Editor (ウディタ / WOLF RPGエディター).</p></details>
+      <details><summary>What about my saves?</summary>
+        <p>Wolfrium keeps its own saves for each game, using the game's own save system.</p></details>
+      <details><summary>Is it free?</summary>
+        <p>Yes. Download the APK from GitHub.</p></details>
+    </section>
+
+    <section id="es" lang="es">
+      <div class="es"><b>¿Hablas español?</b> Wolfrium es un reproductor nativo de juegos de WOLF RPG Editor para Android: sin emular Windows, abres la carpeta del juego y a jugar. La app está en inglés y español (Settings › Language). <a href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">Descargar APK</a>.</div>
+    </section>
+  </main>
+
+  <footer>
+    © 2026 JeremyDaaxel · <a href="https://github.com/JeremyDaaxel/wolfrium">GitHub</a> · <a href="https://github.com/JeremyDaaxel/wolfrium/issues">Report a problem</a><br>
+    WOLF RPG Editor belongs to SilverSecond / SmokingWOLF. Wolfrium is not affiliated with them and does not distribute any game.
+  </footer>
+</div>
+</body>
+</html>
