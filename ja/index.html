@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- seo: written by generar.py -->
+<title>Wolfrium｜ウディタ製ゲームをAndroidスマホで遊べるプレイヤー｜無料APK</title>
+<meta name="description" content="WOLF RPGエディター（ウディタ）で作られたゲームを、Androidでそのまま遊べるネイティブプレイヤー。Windowsのエミュレーションや Winlator は不要。フォルダを開くだけで起動します。無料APK。">
+<meta name="keywords" content="ウディタ Android, ウディタ スマホ, ウディタ ゲーム スマホで遊ぶ, WOLF RPGエディター Android, ウディタ エミュレーター, WOLF RPG emulator, Winlator 代わり, Wolfrium">
+<link rel="canonical" href="https://jeremydaaxel.github.io/wolfrium/ja/">
+<link rel="alternate" hreflang="en" href="https://jeremydaaxel.github.io/wolfrium/">
+<link rel="alternate" hreflang="es" href="https://jeremydaaxel.github.io/wolfrium/es/">
+<link rel="alternate" hreflang="ja" href="https://jeremydaaxel.github.io/wolfrium/ja/">
+<link rel="alternate" hreflang="x-default" href="https://jeremydaaxel.github.io/wolfrium/">
+<meta name="theme-color" content="#120e0c">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Wolfrium">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:title" content="Wolfrium｜ウディタのゲームをAndroidで">
+<meta property="og:description" content="ウディタ製ゲームをAndroidでネイティブに動かすプレイヤー。Windowsエミュレーション不要、数秒で起動。無料APK。">
+<meta property="og:url" content="https://jeremydaaxel.github.io/wolfrium/ja/">
+<meta property="og:image" content="https://jeremydaaxel.github.io/wolfrium/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Wolfrium",
+  "alternateName": [
+    "Wolfrium WOLF RPG player",
+    "WOLF RPG emulator for Android"
+  ],
+  "description": "WOLF RPGエディター（ウディタ）製ゲームをAndroidでネイティブに動かすプレイヤー。Windowsをエミュレートせず、ゲームのデータを直接実行します。",
+  "inLanguage": "ja",
+  "operatingSystem": "Android 8.0+",
+  "applicationCategory": "GameApplication",
+  "softwareVersion": "0.3.0-beta.1",
+  "url": "https://jeremydaaxel.github.io/wolfrium/ja/",
+  "downloadUrl": "https://github.com/JeremyDaaxel/wolfrium/releases/latest",
+  "image": "https://jeremydaaxel.github.io/wolfrium/img/og.jpg",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "JeremyDaaxel",
+    "url": "https://github.com/JeremyDaaxel"
+  },
+  "sameAs": [
+    "https://github.com/JeremyDaaxel/wolfrium"
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "inLanguage": "ja",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "ウディタのゲームを Android で遊ぶには？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "APK をインストールし、ゲームのフォルダをスマホにコピーして、Wolfrium の「+ Open folder」でライブラリに追加します。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Android 用のウディタ エミュレーターはありますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Wolfrium は Android 上でウディタ製ゲームをネイティブに動かします。ゲームのファイルを直接読み込むので、Windows エミュレーターは不要です。フレームレートはゲームや端末によって変わります。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "WOLF RPGエディター3 や WOLF RPG Pro のゲームにも対応していますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "一部対応です。バージョン1・2が最もよく動きます。3 と Pro への対応は開発中です。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "RPGツクールのゲームは遊べますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "いいえ。Wolfrium はウディタ（WOLF RPGエディター）製のゲーム専用です。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "セーブデータはどうなりますか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "セーブはゲームごとに別々に保存されます。進行状況はゲーム内のセーブ機能で保存してください。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "無料ですか？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "はい。GitHub の Releases から無料で APK をダウンロードできます。"
+      }
+    }
+  ]
+}
+</script>
+<!-- /seo -->
+
+<style>
+  :root {
+    --bg: #120e0c;
+    --panel: #1c1714;
+    --line: #2e2622;
+    --ink: #f6efe9;
+    --muted: #b3a69c;
+    --accent: #ff6a2b;
+    --accent-2: #ff3d6e;
+    --good: #48c774;
+    --warn: #f2b84b;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 20px; }
+  .brand img { width: 36px; height: 36px; }
+  nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
+  nav a:hover { color: var(--ink); }
+
+  .hero { text-align: center; padding: 40px 0 28px; }
+  .hero .logo { width: 112px; height: 112px; filter: drop-shadow(0 10px 40px rgba(255,90,40,.35)); }
+  .hero h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.1; margin: 18px 0 12px; letter-spacing: -0.02em; }
+  .hero h1 span { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.lead { color: var(--muted); font-size: clamp(17px, 2.4vw, 20px); max-width: 680px; margin: 0 auto 28px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 14px; font-weight: 600; text-decoration: none; font-size: 16px; }
+  .btn.primary { background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 8px 30px rgba(255,80,50,.35); }
+  .btn.ghost { border: 1px solid var(--line); color: var(--ink); background: var(--panel); }
+  .btn svg { width: 20px; height: 20px; }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 14px; }
+
+  .banner { margin: 36px 0 0; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); }
+  .banner img { display: block; width: 100%; height: auto; }
+
+  section { padding: 56px 0 8px; }
+  section h2 { font-size: clamp(24px, 3.6vw, 32px); margin: 0 0 8px; letter-spacing: -0.01em; }
+  section .sub { color: var(--muted); margin: 0 0 24px; }
+
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .card .icon { font-size: 24px; margin-bottom: 8px; }
+
+  .compat { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .pill { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; }
+  .pill.good { background: rgba(72,199,116,.14); color: var(--good); }
+  .pill.warn { background: rgba(242,184,75,.14); color: var(--warn); }
+
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 13px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font-weight: 600; font-size: 14px; }
+  td:first-child { color: var(--muted); white-space: nowrap; }
+  td.us { color: var(--ink); font-weight: 600; }
+  .table-scroll { overflow-x: auto; border-radius: 16px; }
+
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  ol.steps li { counter-increment: s; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 20px 20px 64px; position: relative; color: var(--muted); }
+  ol.steps li b { color: var(--ink); display: block; margin-bottom: 4px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 20px; top: 18px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin-bottom: 10px; }
+  summary { cursor: pointer; font-weight: 600; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; }
+  details[open] summary::after { content: "−"; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+
+  .es { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; color: var(--muted); }
+  .es b { color: var(--ink); }
+
+  footer { color: var(--muted); font-size: 14px; padding: 56px 0 40px; text-align: center; }
+  footer a { color: var(--muted); }
+  code { background: #2a221e; padding: 1px 6px; border-radius: 6px; font-size: .92em; }
+
+  @media (max-width: 560px) { nav a.hide-sm { display: none; } }
+</style>
+</head>
+<body id="top">
+<link rel="stylesheet" href="../wolfrium.css?v=5">
+<!-- Icons from Lucide 0.468.0 (see img/lucide-license.txt) and the original GitHub mark -->
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 7h10v10" />
+  <path d="M7 17 17 7" /></symbol>
+<symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14" />
+  <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+  <polyline points="7 10 12 15 17 10" />
+  <line x1="12" x2="12" y1="15" y2="3" /></symbol>
+<symbol id="i-gamepad-2" viewBox="0 0 24 24"><line x1="6" x2="10" y1="11" y2="11" />
+  <line x1="8" x2="8" y1="9" y2="13" />
+  <line x1="15" x2="15.01" y1="12" y2="12" />
+  <line x1="18" x2="18.01" y1="10" y2="10" />
+  <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z" /></symbol>
+<symbol id="i-github" viewBox="0 0 24 24"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" />
+  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+  <path d="M2 12h20" /></symbol>
+<symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6" />
+  <path d="m4 14 6-6 2-3" />
+  <path d="M2 5h12" />
+  <path d="M7 2h1" />
+  <path d="m22 22-5-10-5 10" />
+  <path d="M14 18h6" /></symbol>
+<symbol id="i-library-big" viewBox="0 0 24 24"><rect width="8" height="18" x="3" y="3" rx="1" />
+  <path d="M7 3v18" />
+  <path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" /></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12" />
+  <line x1="4" x2="20" y1="6" y2="6" />
+  <line x1="4" x2="20" y1="18" y2="18" /></symbol>
+<symbol id="i-smartphone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+  <path d="M12 18h.01" /></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" />
+  <path d="m6 6 12 12" /></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" /></symbol>
+</svg>
+<a class="skip" href="#main"><span>コンテンツへ移動</span></a>
+<div class="page">
+  <header class="site-head">
+    <a class="brand" href="#top"><img src="../img/logo.png" alt="" width="40" height="40">Wolfrium</a>
+    <nav id="navigation" aria-label="メイン">
+      <a href="#features"><span>機能</span></a>
+      <a href="#compat"><span>対応状況</span></a>
+      <a href="#how"><span>遊び方</span></a>
+      <a href="#faq"><span>よくある質問</span></a>
+    </nav>
+    <div class="tools">
+      <details class="langs"><summary aria-label="言語"><svg class="icon globe" aria-hidden="true"><use href="#i-globe"/></svg><span>JA</span></summary><div class="lang-menu"><a href="../" hreflang="en" lang="en">English</a><a href="../es/" hreflang="es" lang="es">Español</a><a href="../ja/" hreflang="ja" lang="ja" aria-current="page">日本語</a></div></details>
+      <a class="github glass" href="https://github.com/JeremyDaaxel/wolfrium"><svg class="icon github" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span><svg class="icon arrow-up-right" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
+      <button class="menu glass" hidden aria-controls="navigation" aria-expanded="false" aria-label="メニュー"><svg class="icon menu-icon" aria-hidden="true"><use href="#i-menu"/></svg><svg class="icon x" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="intro">
+      <div class="pitch">
+        <a class="version" href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">Beta 0.3.0 <svg class="icon chevron-right" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
+        <h1><span>ウディタのゲームを</span><br><em>Android</em><span>で遊ぼう</span></h1>
+        <p class="description"><span>Wolfrium は Android 向けのウディタ（WOLF RPGエディター）専用プレイヤーです。ゲームのフォルダを開くだけで、Windows をエミュレートせずに遊べます。</span></p>
+        <div class="actions">
+          <a class="download" href="https://github.com/JeremyDaaxel/wolfrium/releases/latest"><svg class="icon download-icon" aria-hidden="true"><use href="#i-download"/></svg><span>APKをダウンロード</span></a>
+          <a class="guide glass" href="#how"><svg class="icon book-open" aria-hidden="true"><use href="#i-book-open"/></svg><span>遊び方</span></a>
+        </div>
+        <div class="platform"><svg class="icon smartphone" aria-hidden="true"><use href="#i-smartphone"/></svg> Android 8.0+ <i></i><span>無料</span><i></i><span>英語・スペイン語</span></div>
+      </div>
+      <div class="gallery" role="group" aria-label="Wolfrium のイラスト">
+        <div class="deck" aria-hidden="true">
+          <div class="portrait" data-slot="0"></div>
+          <div class="portrait" data-slot="1"></div>
+          <div class="portrait" data-slot="2"></div>
+          <div class="portrait" data-slot="3"></div>
+        </div>
+        <div class="controls" hidden>
+          <button aria-label="前のイラスト" class="prev"><svg class="icon chevron-left" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+          <div class="positions">
+            <button aria-label="イラスト 1" aria-pressed="true"></button>
+            <button aria-label="イラスト 2" aria-pressed="false"></button>
+            <button aria-label="イラスト 3" aria-pressed="false"></button>
+            <button aria-label="イラスト 4" aria-pressed="false"></button>
+          </div>
+          <button aria-label="次のイラスト" class="next"><svg class="icon chevron-right" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <section id="features" aria-label="機能">
+      <div class="feature speed">
+        <div>
+          <h2><span>ネイティブの速さ</span></h2>
+          <p><span>数秒で起動。マップ・イベント・音声を直接読み込みます。</span></p>
+        </div>
+        <div class="demo" aria-hidden="true">
+          <div class="meter"><i></i><svg class="icon"><use href="#i-zap"/></svg></div>
+        </div>
+      </div>
+      <div class="feature touch">
+        <div>
+          <h2><span>タッチ操作</span></h2>
+          <p><span>ボタンの位置や大きさを自由に変更。キーボードやゲームパッドも使えます。</span></p>
+        </div>
+        <div class="demo" aria-hidden="true">
+          <div class="pad">
+            <div class="cross"><i></i><i></i><i></i><i></i></div>
+            <b>B</b><b>A</b>
+          </div>
+        </div>
+      </div>
+      <div class="feature library">
+        <div>
+          <h2><span>ゲームライブラリ</span></h2>
+          <p><span>ゲームをカバー画像で一覧表示。対応する .wolf アーカイブも開けます。</span></p>
+        </div>
+        <div class="demo" aria-hidden="true">
+          <div class="covers"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <div class="feature japanese">
+        <div>
+          <h2><span>日本語のファイル名</span></h2>
+          <p><span>端末の言語設定を変えなくても、日本語ファイル名のゲームをそのまま開けます。</span></p>
+        </div>
+        <div class="demo" aria-hidden="true">
+          <div class="keys"><b lang="ja">あ</b><b lang="ja">文</b></div>
+        </div>
+      </div>
+    </section>
+    <section class="split" id="compat">
+      <div>
+        <h2><span>対応状況</span></h2>
+        <p><span>Wolfrium はベータ版です。PC版の Game.exe と動作を比べて、違いを一つずつ直しています。</span></p>
+        <a href="https://github.com/JeremyDaaxel/wolfrium/issues"><span>不具合を報告</span> <svg class="icon arrow-up-right" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
+      </div>
+      <div class="versions">
+        <div><h3>WOLF RPG Editor 1 &amp; 2</h3><span class="status good"><span>対応良好</span></span>
+          <p><span>多くのゲームが遊べますが、まだ不具合が残るものもあります。</span></p></div>
+        <div><h3>WOLF RPG Editor 3 &amp; Pro</h3><span class="status"><span>開発中</span></span>
+          <p><span>動くゲームもありますが、演出の欠け・処理落ち・フリーズが起きることがあります。</span></p></div>
+      </div>
+    </section>
+    <section class="split" id="how">
+      <div><h2><span>遊び方</span></h2>
+        <p><span>ゲームのファイルはご自身で用意してください。Wolfrium にゲームは含まれていません。</span></p>
+        <a href="https://github.com/JeremyDaaxel/wolfrium/releases/latest"><span>APKをダウンロード</span> <svg class="icon download-icon" aria-hidden="true"><use href="#i-download"/></svg></a>
+      </div>
+      <ol>
+        <li><h3><span>Wolfrium をインストール</span></h3><p><span>GitHub の Releases から APK をダウンロードし、Android スマホで開きます。</span></p></li>
+        <li><h3><span>ゲームをコピー</span></h3><p><span>ゲームのフォルダを丸ごとスマホに転送します。ZIP の場合は先に解凍してください。</span></p></li>
+        <li><h3><span>フォルダを開く</span></h3><p><span>Wolfrium で「+ Open folder」をタップしてフォルダを選び、ライブラリからゲームを起動します。</span></p></li>
+      </ol>
+    </section>
+    <section id="why" class="split">
+      <div><h2><span>Wolfrium と Winlator の違い</span></h2>
+        <p><span>Wolfrium はウディタのデータを直接読み込みます。Winlator は Windows 版の Game.exe を動かします。</span></p>
+      </div>
+      <table>
+        <thead><tr><th scope="col"><span>項目</span></th><th scope="col">Wolfrium</th><th scope="col">Winlator</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><span>準備</span></th><td><span>フォルダを開くだけ</span></td><td><span>コンテナの設定</span></td></tr>
+          <tr><th scope="row"><span>実行するもの</span></th><td><span>ウディタのゲームデータ</span></td><td>Game.exe</td></tr>
+          <tr><th scope="row"><span>操作</span></th><td><span>ウディタ向けタッチ配置</span></td><td><span>入力プロファイル</span></td></tr>
+          <tr><th scope="row"><span>描画</span></th><td>Android Canvas</td><td><span>Windows の描画レイヤー</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section id="faq" class="split">
+      <div><h2><span>よくある質問</span></h2></div>
+      <div>
+        <details><summary><span>ウディタのゲームを Android で遊ぶには？</span></summary>
+          <p><span>APK をインストールし、ゲームのフォルダをスマホにコピーして、Wolfrium の「+ Open folder」でライブラリに追加します。</span></p></details>
+        <details><summary><span>Android 用のウディタ エミュレーターはありますか？</span></summary>
+          <p><span>Wolfrium は Android 上でウディタ製ゲームをネイティブに動かします。ゲームのファイルを直接読み込むので、Windows エミュレーターは不要です。フレームレートはゲームや端末によって変わります。</span></p></details>
+        <details><summary><span>WOLF RPGエディター3 や WOLF RPG Pro のゲームにも対応していますか？</span></summary>
+          <p><span>一部対応です。バージョン1・2が最もよく動きます。3 と Pro への対応は開発中です。</span></p></details>
+        <details><summary><span>RPGツクールのゲームは遊べますか？</span></summary>
+          <p><span>いいえ。Wolfrium はウディタ（WOLF RPGエディター）製のゲーム専用です。</span></p></details>
+        <details><summary><span>セーブデータはどうなりますか？</span></summary>
+          <p><span>セーブはゲームごとに別々に保存されます。進行状況はゲーム内のセーブ機能で保存してください。</span></p></details>
+        <details><summary><span>無料ですか？</span></summary>
+          <p><span>はい。GitHub の Releases から無料で APK をダウンロードできます。</span></p></details>
+        <details id="es"><summary><span>アプリは日本語表示に対応していますか？</span></summary>
+          <p>アプリのメニューは英語とスペイン語です（日本語表示は今後対応予定）。ゲーム内の日本語はそのまま表示されます。<a href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">APKをダウンロード</a></p></details>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div>© 2026 JeremyDaaxel <a href="https://github.com/JeremyDaaxel/wolfrium">GitHub</a><a href="https://github.com/JeremyDaaxel/wolfrium/issues"><span>不具合を報告</span></a></div>
+    <p><span>WOLF RPGエディターは SilverSecond / SmokingWOLF の著作物です。Wolfrium は非公式の個人プロジェクトで、ゲームの配布は行っていません。</span></p>
+  </footer>
+</div>
+<script>
+  // Language menu: close it on a tap elsewhere or Escape.
+  const langs = document.querySelector('.langs');
+  document.addEventListener('click', event => { if (!langs.contains(event.target)) langs.open = false; });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') langs.open = false; });
+
+  const menu = document.querySelector('.menu');
+  const nav = document.querySelector('nav');
+  menu.hidden = false;
+  function toggleMenu(open) {
+    menu.setAttribute('aria-expanded', String(open));
+    nav.classList.toggle('opened', open);
+    if (open) nav.querySelector('a').focus({preventScroll:true});
+  }
+  menu.onclick = () => toggleMenu(!nav.classList.contains('opened'));
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target)) toggleMenu(false);
+  });
+  document.addEventListener('focusin', event => {
+    if (!nav.contains(event.target) && !menu.contains(event.target)) toggleMenu(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && nav.classList.contains('opened')) {
+      toggleMenu(false);
+      menu.focus();
+    }
+  });
+
+  // Short feedback on touch without capturing the scroll gesture.
+  const features = document.querySelectorAll('.feature');
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+  features.forEach(feature => {
+    let release;
+    feature.onpointerup = e => {
+      if (e.pointerType === 'mouse' || !e.isPrimary) return;
+      clearTimeout(release);
+      feature.classList.add('engaged');
+      release = setTimeout(() => feature.classList.remove('engaged'), 750);
+    };
+  });
+
+  if ('IntersectionObserver' in window && motion.matches) {
+    const intro = new IntersectionObserver(entries => {
+      for (const {target, isIntersecting} of entries) {
+        if (!isIntersecting) continue;
+        intro.unobserve(target);
+        if (motion.matches) {
+          target.animate([{opacity: 0, translate: '0 18px'}, {opacity: 1, translate: '0 0'}],
+            {duration: 520, easing: 'cubic-bezier(.21,.8,.24,1)'});
+        }
+      }
+    }, {threshold: .1});
+    features.forEach(el => intro.observe(el.querySelector('.demo')));
+  }
+
+  const gallery = document.querySelector('.gallery');
+  const deck = gallery.querySelector('.deck');
+  const portraits = [...deck.children];
+  const dots = gallery.querySelectorAll('.positions button');
+  let current = 0;
+  function show(index) {
+    const count = portraits.length;
+    current = (index + count) % count;
+    portraits.forEach((el, i) => {
+      el.dataset.slot = (i - current + count) % count;
+      dots[i].setAttribute('aria-pressed', String(i === current));
+    });
+  }
+  gallery.querySelector('.controls').hidden = false;
+  gallery.querySelector('.prev').onclick = () => show(current - 1);
+  gallery.querySelector('.next').onclick = () => show(current + 1);
+  dots.forEach((el, i) => el.onclick = () => show(i));
+  gallery.onkeydown = event => {
+    if (event.key === 'ArrowRight') show(current + 1);
+    if (event.key === 'ArrowLeft') show(current - 1);
+  };
+  let start;
+  deck.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    start = {x: event.clientX, index: portraits.indexOf(event.target)};
+    deck.setPointerCapture(event.pointerId);
+  };
+  deck.onpointercancel = () => start = null;
+  deck.onpointerup = event => {
+    if (!event.isPrimary || !start) return;
+    const dx = event.clientX - start.x;
+    if (Math.abs(dx) > 35) show(current - Math.sign(dx));
+    else if (start.index >= 0) show(start.index === current ? current + 1 : start.index);
+    start = null;
+  };
+</script>
+</body>
+</html>
