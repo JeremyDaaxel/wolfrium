@@ -1,0 +1,83 @@
+.game-drawer.cheat-drawer {
+  width: min(94vw, clamp(365px, 48vw, 494px));
+  padding-bottom: env(safe-area-inset-bottom);
+  /* Opens from the left, under the pad's Trucos button. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: 0;
+  box-shadow: 8px 0 36px rgb(0 0 0 / .18);
+}
+.cheat-drawer header { padding-top: 36px; padding-bottom: 14px; }
+.cheat-body > :first-child { margin-bottom: 4px; }
+.cheat-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-block: -4px -8px;
+  padding-block: 7px 9px;
+  font-size: 14px;
+  color: var(--highlight);
+  font-weight: 550;
+}
+.cheat-body:not([hidden]) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  padding-inline: var(--gutter);
+}
+.cheat-body .game-tabs { padding-inline: 0; }
+.cheat-body .game-tabs [aria-pressed="true"] {
+  font-weight: 700;
+  color: var(--highlight);
+  background: rgb(var(--accent) / .1);
+  border-radius: 10px;
+}
+.cheat-body .game-tabs { margin-block: 6px; }
+.cheat-body .game-tabs button { min-height: 40px; }
+.cheat-results, .cheat-page {
+  flex: 1;
+  min-height: 0;
+  padding: 5px 0 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.cheat-page { padding-inline: var(--gutter); }
+.cheat-footer { padding: 7px var(--gutter) 12px; }
+.cheat-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  font-size: 15px;
+  min-height: 56px;
+  padding-block: 7px;
+  width: 100%;
+  border-radius: 10px;
+}
+button.cheat-row:active { background: rgb(var(--raised) / .7); }
+.cheat-value {
+  color: var(--highlight);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: rgb(var(--page));
+  padding: 7px 12px;
+  border-radius: 10px;
+  max-width: 55%;
+  text-align: right;
+}
+.cheat-buttons { display: flex; margin-top: 16px; gap: 10px; }
+.cheat-buttons button { flex: 1; min-height: 46px; }
+@media (max-height: 420px) {
+  .cheat-drawer header { padding-block: 26px 10px; }
+  .cheat-row { min-height: 51px; padding-block: 5px; }
+  .cheat-footer { padding-block: 4px 8px; }
+}
+@media (max-height: 245px) {
+  .cheat-drawer header { display: none; }
+  .cheat-body:not([hidden]) { padding-top: 6px; }
+  .cheat-page { padding-top: 10px; }
+  .cheat-page h2, .cheat-page > p { font-size: 12px; margin-bottom: 4px; }
+  .cheat-buttons { margin-top: 6px; }
+}

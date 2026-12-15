@@ -1,0 +1,133 @@
+/* The game stays visible beside the panel. Only the selected section scrolls. */
+.game-drawer {
+  --gutter: clamp(14px, 2.35vw, 22px);
+  --highlight: #ac4500;
+  width: min(92vw, clamp(340px, 43vw, 412px));
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 0;
+  box-shadow: -8px 0 36px rgb(0 0 0 / .18);
+  overscroll-behavior: contain;
+}
+.dark .game-drawer { --highlight: #ff9a57; }
+.game-drawer header {
+  padding: 24px var(--gutter) 8px;
+  touch-action: pan-y;
+}
+.game-drawer button { touch-action: manipulation; }
+.game-drawer button:focus-visible {
+  outline: 2px solid var(--highlight);
+  outline-offset: -2px;
+}
+.game-close {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-right: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(var(--raised) / .68) 50%, transparent 52%);
+}
+.game-close:active { background: rgb(var(--raised)); }
+.game-tabs {
+  display: flex;
+  flex-shrink: 0;
+  padding-inline: calc(var(--gutter) - 6px);
+}
+.game-tabs button {
+  position: relative;
+  flex: auto;
+  min-height: 46px;
+  padding-inline: 4px;
+  font-size: 13px;
+  font-weight: 550;
+  color: rgb(var(--ink-2));
+  border-radius: 6px 6px 0 0;
+}
+.game-tabs [aria-selected="true"] {
+  color: var(--highlight);
+  font-weight: 700;
+}
+.game-tabs [aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 7px 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: rgb(var(--accent));
+}
+.game-settings {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--gutter) max(12px, env(safe-area-inset-bottom));
+}
+.game-setting {
+  width: 100%;
+  text-align: left;
+  padding: 16px 0;
+}
+.game-setting-label {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+button.game-setting-label { min-height: 58px; }
+.game-setting-label .text-base { font-size: 15px; font-weight: 550; }
+.game-setting-label .text-sm { font-size: 13px; color: rgb(var(--ink-2)); }
+.game-setting-label svg { flex-shrink: 0; }
+.game-setting-label:active:is(button), .game-tabs button:active { background-color: rgb(var(--raised) / .5); }
+.game-switches {
+  display: flex;
+  gap: 3px;
+  margin-top: 11px;
+  background: rgb(var(--page));
+  border-radius: 13px;
+  padding: 3px;
+}
+.game-switches button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 6px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 550;
+  color: rgb(var(--ink-2));
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.game-switches button[aria-pressed="true"] {
+  background-color: rgb(var(--surface));
+  color: var(--highlight);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .14);
+  font-weight: 700;
+}
+.game-count {
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: rgb(var(--raised));
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-height: 420px) {
+  .game-drawer header { padding-block: 18px 0; }
+  .game-setting { padding-block: 12px; }
+  .game-switches { margin-top: 8px; }
+}
+/* Make the control editor reachable on a sideways phone without shrinking any buttons. */
+@media (max-height: 400px) and (min-width: 520px) {
+  .game-setting[data-setting="style"] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: 7px;
+  }
+  .game-setting[data-setting="style"] .game-switches { flex: 1; margin-top: 0; }
+  .game-setting[data-setting="opacity"] { padding-block: 7px; }
+  .game-setting:is([data-setting="edit"], [data-setting="vibrate"]) { min-height: 50px; padding-block: 9px; }
+  .game-setting:is([data-setting="edit"], [data-setting="vibrate"]) .text-sm { display: none; }
+  .game-settings { padding-bottom: max(5px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 360px) {
+  .game-switches button, .game-tabs button { padding-inline: 2px; font-size: 12px; }
+}

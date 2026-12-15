@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Wolfrium · Prueba web</title>
+<style>
+*{box-sizing:border-box;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#080a0e;color:#fff;font:15px system-ui,sans-serif;overflow:hidden}
+main{position:fixed;inset:0;display:grid;place-items:center}
+canvas{display:block;width:min(100vw,calc(100dvh * var(--ar,1.333)));height:auto;max-height:100dvh;outline:0;object-fit:contain;image-rendering:pixelated}
+#panel{position:fixed;inset:0;display:grid;place-items:center;background:#0e1118f5;padding:16px;z-index:3}
+#panel[hidden]{display:none}
+article{max-width:410px;width:100%;border:1px solid #434753;border-radius:21px;background:#181c24;padding:22px}
+h1{font-size:22px;line-height:1.2;margin:10px 0;overflow-wrap:anywhere}
+small{color:#ffa572;font-weight:700;letter-spacing:1px}
+p{color:#ccd0dc;font-size:14px;line-height:1.4;max-height:25dvh;overflow:auto;touch-action:pan-y;overflow-wrap:anywhere}
+button{cursor:pointer;background:#292f39d9;border:1px solid #ffffff48;color:white;font:600 18px system-ui;border-radius:50%;padding:0}
+#start{background:#ff7137;border:none;color:#19171b;border-radius:12px;font-size:16px;width:100%;padding:12px}
+#start:disabled{opacity:.65}
+#tools{position:fixed;right:10px;top:8px;display:flex;gap:8px}
+#tools button{border-radius:12px;font-size:13px;padding:7px 10px}
+nav{--size:clamp(40px,min(7vw,17dvh),74px);position:fixed;bottom:max(14px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,var(--size));grid-template-rows:repeat(3,var(--size));gap:2px;opacity:.75}
+nav button{grid-column:var(--x);grid-row:var(--y)}
+button.pressed{background:#ff7030;color:#13161a}
+#pad{left:max(10px,env(safe-area-inset-left))}#keys{right:max(10px,env(safe-area-inset-right))}
+@media(orientation:portrait){main{bottom:35dvh}nav{--size:clamp(44px,14vw,76px)}}
+</style></head><body>
+<main><canvas id="canvas" tabindex="0"></canvas></main>
+<div id="tools"><button id="name"></button><button id="full">⛶</button></div>
+<nav id="pad"></nav><nav id="keys"></nav>
+<section id="panel"><article><small id="engine">WOLFRIUM · WEB</small><h1 id="title">Abriendo juego…</h1><p id="status">Conectando con la biblioteca local.</p><button disabled id="start">Iniciar</button></article></section>
+<script src="player.js"></script></body></html>

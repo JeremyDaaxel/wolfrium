@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'org.wolfnative.library'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'org.wolfnative.library'
+        minSdk 26
+        targetSdk 35
+        versionCode 7
+        versionName '0.3.0-dev'
+    }
+    // The game engine is built in from the engine module's sources (one engine for per-game APKs and Wolfrium).
+    sourceSets { main { java.srcDirs += '../app/src/main/java'; assets.srcDirs += '../engine-assets' } }
+    // Release: the same debug key (installs over the debug build), not debuggable, so ART compiles the engine.
+    // Debuggable builds run the interpreter loop in ART's slow interpreter: Aika's gallery drew 18 fps.
+    buildTypes { release { signingConfig signingConfigs.debug; minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+tasks.named('preBuild').configure { dependsOn rootProject.tasks.named('buildWolfUi') }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sort: three bars, longest first (14x14 grid like the Streamline icons). Tinted in code to the theme ink. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="14" android:viewportHeight="14">
+    <path android:fillColor="#FF000000" android:pathData="M1.75 2.25h10.5a.875.875 0 0 1 0 1.75H1.75a.875.875 0 0 1 0-1.75zM1.75 6.125h7.25a.875.875 0 0 1 0 1.75H1.75a.875.875 0 0 1 0-1.75zM1.75 10h4a.875.875 0 0 1 0 1.75h-4a.875.875 0 0 1 0-1.75z" />
+</vector>

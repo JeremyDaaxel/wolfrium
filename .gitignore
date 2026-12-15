@@ -1,0 +1,12 @@
+# Generado
+.gradle/
+build/
+local.properties
+node_modules/
+dist/
+*.apk
+
+# Firmas y secretos
+*.jks
+*.keystore
+.env*

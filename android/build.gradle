@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' version '8.13.0' apply false }
+
+// Wolfrium's interface (menus, notices, dialogs) is a React + Tailwind page in ui-web/, built by Vite into
+// engine-assets/ui/sheet.html (one file, no network). Rebuilt only when its sources change; -PskipUi keeps the built file.
+def uiWeb = file('ui-web')
+def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
+tasks.register('installWolfUi', Exec) {
+    onlyIf { !project.hasProperty('skipUi') && !new File(uiWeb, 'node_modules').exists() }
+    workingDir uiWeb
+    commandLine(isWindows ? ['cmd', '/c', 'npm', 'install'] : ['npm', 'install'])
+}
+tasks.register('buildWolfUi', Exec) {
+    dependsOn 'installWolfUi'
+    onlyIf { !project.hasProperty('skipUi') }
+    workingDir uiWeb
+    inputs.dir(new File(uiWeb, 'src'))
+    inputs.files(['sheet.html', 'package.json', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js'].collect { new File(uiWeb, it) })
+    outputs.file(file('engine-assets/ui/sheet.html'))
+    commandLine(isWindows ? ['cmd', '/c', 'npm', 'run', 'build'] : ['npm', 'run', 'build'])
+}

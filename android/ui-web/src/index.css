@@ -1,0 +1,84 @@
+/* BoardUI (MIT, https://www.boardui.com — components copied into src/components, src/utils, src/styles by its CLI)
+   on Tailwind 4, plus Wolfrium's own config (palette, `short:`, animations). */
+@import "./styles/globals.css";
+@config "../tailwind.config.js";
+/* Phones held sideways: less room above and below. */
+@custom-variant short (@media (max-height: 420px));
+
+/* Inter with its optical-size axis: text sizes get Inter, large titles Inter Display. Latin only (Spanish and
+   English); anything else (Japanese names) falls back to the system font. */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 900;
+  src: url(@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The three colors (neutral, orange, red) in light and dark. Neutral has steps: page < surface < raised, ink < ink-2 < muted. */
+:root {
+  --font-inter: 'Inter Variable', 'Noto Sans JP';
+  --page: 244 244 245; --surface: 255 255 255; --raised: 232 232 235;
+  --ink: 24 24 27; --ink-2: 82 82 91; --muted: 138 138 148;
+  --accent: 228 95 7; --danger: 220 38 38;
+  color-scheme: light;
+}
+.dark {
+  --page: 14 14 16; --surface: 28 28 32; --raised: 42 42 48;
+  --ink: 244 244 245; --ink-2: 196 196 204; --muted: 130 130 142;
+  --accent: 240 110 30; --danger: 248 82 82;
+  color-scheme: dark;
+}
+
+/* The page floats over the library or the game: BoardUI paints html and body with its page colour, which hid what
+   was behind a dialog (Novedades looked like a black screen). Full pages paint their own background. */
+html, html.dark, body { background-color: transparent; }
+
+/* BoardUI keeps Wolfrium's look: its accent ramp is our orange, and its surfaces and text are our neutrals. */
+:root, .dark {
+  --color-accent-50: var(--color-orange-50);   --color-accent-100: var(--color-orange-100);
+  --color-accent-200: var(--color-orange-200); --color-accent-300: var(--color-orange-300);
+  --color-accent-400: var(--color-orange-400); --color-accent-500: rgb(var(--accent));
+  --color-accent-600: var(--color-orange-600); --color-accent-700: var(--color-orange-700);
+  --color-accent-800: var(--color-orange-800); --color-accent-900: var(--color-orange-900);
+  --color-accent-950: var(--color-orange-950);
+  --color-background-full: rgb(var(--page));
+  --color-background-primary-default: rgb(var(--surface));
+  --color-background-inner-default: rgb(var(--surface));
+  --color-text-primary: rgb(var(--ink));
+  --color-text-secondary: rgb(var(--ink-2));
+  --color-text-tertiary: rgb(var(--muted));
+}
+
+@layer base {
+  html, body { height: 100%; background: transparent; }
+  body { @apply font-sans text-ink antialiased; overflow: hidden; -webkit-user-select: none; user-select: none; }
+  * { -webkit-tap-highlight-color: transparent; }
+  input { -webkit-user-select: text; user-select: text; }
+}
+
+@layer components {
+  /* Keeps content clear of notches and the navigation bar. */
+  .safe-pad {
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+             max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  /* Dialogs: a wider margin at the sides than above and below, so a notice is not a tall narrow strip. */
+  .safe-dialog {
+    padding: max(16px, env(safe-area-inset-top)) max(36px, env(safe-area-inset-right))
+             max(16px, env(safe-area-inset-bottom)) max(36px, env(safe-area-inset-left));
+  }
+  .safe-x { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  .safe-top { padding-top: env(safe-area-inset-top); }
+  .safe-bottom { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+  .no-scrollbar::-webkit-scrollbar { width: 0; height: 0; }
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+}
+
+/* distortion-waves draws a picture of the panel and outlines every element whose border-style is not "none";
+   Tailwind's reset makes it "solid" (with width 0) everywhere, so the picture showed white boxes. */
+.wave-root, .wave-root *, .wave-root *::before, .wave-root *::after { border-style: none; }
+
