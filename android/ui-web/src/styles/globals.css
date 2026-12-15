@@ -597,7 +597,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 /* ---------------------------------------------------------------------------
- * Chart entrance animations (AI profile template & contributions heatmap)
+ * Chart entrance animations (profile template and contributions heatmap)
  * ------------------------------------------------------------------------- */
 
 /* Heatmap cells pop in softly — each cell gets a random-looking per-cell

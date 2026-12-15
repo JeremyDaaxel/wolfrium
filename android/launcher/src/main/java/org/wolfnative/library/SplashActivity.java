@@ -12,6 +12,10 @@ import android.widget.ImageView;
 
 /** Shows the supplied Wolfrium wordmark while the library opens. */
 public final class SplashActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(org.wolfnative.sample.AppLanguage.wrap(base));
+    }
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable openLibrary = () -> {
         if (isFinishing() || isDestroyed()) return;

@@ -6,10 +6,11 @@ import Icon from './Icon.jsx';
 import { cheatFields, filterFields } from './cheatFields.js';
 import { pictureUrl } from './wolf.jsx';
 import './cheats.css';
+import { es, t } from './i18n.js';
 
 const searchIcon = ({ className }) => <Icon className={className} name="search" size={18} />;
 const valid = text => /^-?\d+$/.test(text) && Number(text) >= -2147483648 && Number(text) <= 2147483647;
-const sourceName = s => s.system ? 'Sistema · ' + s.name : s.name;
+const sourceName = s => s.system ? t('Sistema · ', 'System · ') + s.name : s.name;
 
 function ValueEditor({ item, value, onSave, onCancel }) {
   const [input, setInput] = useState(String(value));
@@ -20,18 +21,18 @@ function ValueEditor({ item, value, onSave, onCancel }) {
   return (
     <div className="cheat-page">
       <h2 className="font-semibold">{item.title}</h2>
-      <p className="mb-3 text-sm text-ink-2">{item.detail} · Actual {item.value}</p>
+      <p className="mb-3 text-sm text-ink-2">{item.detail} · {t('Actual', 'Current')} {item.value}</p>
       <div className="flex items-center gap-2">
-        <Input ref={field} aria-label="Nuevo valor" value={input} onChange={setInput} inputMode="numeric"
+        <Input ref={field} aria-label={t('Nuevo valor', 'New value')} value={input} onChange={setInput} inputMode="numeric"
           autoComplete="off" onKeyDown={e => { if (e.key === 'Enter') submit(); }}
           className="min-w-0 flex-1" fieldClassName="h-12 rounded-xl" />
-        <Button variant="secondary" className="min-h-12 min-w-12" aria-label="Cambiar signo"
+        <Button variant="secondary" className="min-h-12 min-w-12" aria-label={t('Cambiar signo', 'Change sign')}
           onClick={() => setInput(input.startsWith('-') ? input.slice(1) : '-' + input)}>±</Button>
       </div>
-      {!ok && <p role="alert" className="mt-2 text-sm text-danger">Introduce un entero entre −2147483648 y 2147483647.</p>}
+      {!ok && <p role="alert" className="mt-2 text-sm text-danger">{t('Introduce un entero entre −2147483648 y 2147483647.', 'Enter a whole number between −2147483648 and 2147483647.')}</p>}
       <div className="cheat-buttons">
-        <Button variant="secondary" onClick={onCancel}>Cancelar</Button>
-        <Button variant="primary" disabled={!ok} onClick={submit}>Aceptar</Button>
+        <Button variant="secondary" onClick={onCancel}>{t('Cancelar', 'Cancel')}</Button>
+        <Button variant="primary" disabled={!ok} onClick={submit}>{t('Aceptar', 'OK')}</Button>
       </div>
     </div>
   );
@@ -94,10 +95,14 @@ export default function Cheats({ spec, open, close, reply }) {
 
   const list = view === 'list';
   const confirm = {
-    restore: ['Restaurar copia', 'El archivo volverá al estado anterior a la última edición. Su versión actual quedará como copia.', 'Restaurar'],
-    discard: ['Descartar cambios', 'Quedan cambios sin aplicar.', 'Descartar'],
-    apply: [live ? 'Aplicar a la partida' : 'Guardar cambios', live ? 'Los cambios entrarán en vigor al volver al juego. Guarda desde el juego para conservarlos.'
-      : (source.system ? 'Este archivo puede afectar a todas las ranuras. ' : '') + 'Se guardará una copia del archivo anterior. Carga la partida editada antes de volver a guardar desde el juego.', live ? 'Aplicar' : 'Guardar'],
+    restore: [t('Restaurar copia', 'Restore backup'), t('El archivo volverá al estado anterior a la última edición. Su versión actual quedará como copia.',
+      'The file goes back to how it was before the last edit. Its current version is kept as the backup.'), t('Restaurar', 'Restore')],
+    discard: [t('Descartar cambios', 'Discard changes'), t('Quedan cambios sin aplicar.', 'There are changes not applied yet.'), t('Descartar', 'Discard')],
+    apply: [live ? t('Aplicar a la partida', 'Apply to the game') : t('Guardar cambios', 'Save changes'),
+      live ? t('Los cambios entrarán en vigor al volver al juego. Guarda desde el juego para conservarlos.', 'The changes take effect when you return to the game. Save in the game to keep them.')
+      : (source.system ? t('Este archivo puede afectar a todas las ranuras. ', 'This file can affect every slot. ') : '')
+        + t('Se guardará una copia del archivo anterior. Carga la partida editada antes de volver a guardar desde el juego.', 'A backup of the previous file is kept. Load the edited save before saving again in the game.'),
+      live ? t('Aplicar', 'Apply') : t('Guardar', 'Save')],
   }[view];
   return (
     <div className="fixed inset-0 z-20 flex justify-start bg-black/40" onKeyDown={e => { if (e.key === 'Escape') back(); }}
@@ -108,7 +113,7 @@ export default function Cheats({ spec, open, close, reply }) {
         <header className="flex shrink-0 items-center gap-3">
           {view === 'list'
             ? <img src={pictureUrl(spec.image || 'wolf')} alt="" className="size-10 shrink-0 rounded-xl object-cover" />
-            : <button aria-label="Volver" className="-ml-2 grid size-10 shrink-0 place-items-center rounded-xl active:bg-raised" onClick={back}>
+            : <button aria-label={t('Volver', 'Back')} className="-ml-2 grid size-10 shrink-0 place-items-center rounded-xl active:bg-raised" onClick={back}>
                 <Icon name="back" size={20} />
               </button>}
           <div className="min-w-0 flex-1">
@@ -117,20 +122,20 @@ export default function Cheats({ spec, open, close, reply }) {
               <span className="truncate text-xs font-medium text-ink-2">{spec.game}</span>
             </div>
             <button className="cheat-source" onClick={() => setView('sources')} disabled={!list}
-              aria-label={'Elegir partida, ' + source.name}>
+              aria-label={t('Elegir partida, ', 'Choose save, ') + source.name}>
               <span className="truncate">{sourceName(source)}</span>
               {list && <Icon name="chevron" size={14} className="rotate-90" />}
             </button>
           </div>
-          <button aria-label="Cerrar trucos" className="game-close" onClick={() => leave('__dismiss')}><Icon name="x" size={18} /></button>
+          <button aria-label={t('Cerrar trucos', 'Close cheats')} className="game-close" onClick={() => leave('__dismiss')}><Icon name="x" size={18} /></button>
         </header>
         <div className="cheat-body" hidden={!list}>
-          <Input value={query} onChange={setQuery} placeholder="Buscar dinero, HP, nivel o valor" aria-label="Buscar variable"
+          <Input value={query} onChange={setQuery} placeholder={t('Buscar dinero, HP, nivel o valor', 'Search money, HP, level or value')} aria-label={t('Buscar variable', 'Search variable')}
             leadingIcon={searchIcon} fieldClassName="h-11 rounded-xl" />
           <div className="cheat-results" ref={scroller}>
             {spec.status && <p role="status" className="mb-2 text-sm font-medium text-ink">{spec.status}</p>}
             {spec.error ? <p role="alert">{spec.error}</p> : <>
-              <p className="pt-2 text-xs text-ink-2">{filtered.length} resultados</p>
+              <p className="pt-2 text-xs text-ink-2">{filtered.length} {t('resultados', 'results')}</p>
               {filtered.slice(0,limit).map(it => (
                 <button className="cheat-row" key={it.id} onClick={() => { setField(it); setView('edit'); }}>
                   <span className="min-w-0 flex-1">
@@ -140,19 +145,19 @@ export default function Cheats({ spec, open, close, reply }) {
                   <span className="cheat-value">{changes[it.id] != null ? itemChange(it,changes) : it.value}</span>
                 </button>
               ))}
-              {!filtered.length && <p className="pt-3 text-sm text-ink-2">Prueba con otro nombre o con el valor actual en el juego.</p>}
+              {!filtered.length && <p className="pt-3 text-sm text-ink-2">{t('Prueba con otro nombre o con el valor actual en el juego.', 'Try another name or the current value in the game.')}</p>}
               {filtered.length > limit && <Button variant="secondary" className="min-h-11 w-full"
-                onClick={() => setLimit(n => n + 60)}>Ver más</Button>}
+                onClick={() => setLimit(n => n + 60)}>{t('Ver más', 'Show more')}</Button>}
             </>}
           </div>
         </div>
         {list && (count > 0 || spec.canRestore) && <div className="cheat-footer">
           {count > 0 ? <Button variant="primary" className="min-h-11 w-full" onClick={() => setView('apply')}>
-            Revisar cambios ({count})
-          </Button> : <Button variant="secondary" className="min-h-11 w-full" onClick={() => setView('restore')}>Restaurar copia</Button>}
+            {t('Revisar cambios', 'Review changes')} ({count})
+          </Button> : <Button variant="secondary" className="min-h-11 w-full" onClick={() => setView('restore')}>{t('Restaurar copia', 'Restore backup')}</Button>}
         </div>}
         {view === 'sources' && <div className="cheat-page">
-          <h2 className="font-semibold">Elegir partida</h2>
+          <h2 className="font-semibold">{t('Elegir partida', 'Choose save')}</h2>
           {spec.sources.map((s,i) => (
             <button key={i} className="cheat-row" onClick={() => {
               if (i === spec.selected) setView('list');
@@ -162,13 +167,13 @@ export default function Cheats({ spec, open, close, reply }) {
               <Icon name={s.system ? 'settings' : i === 0 ? 'gamepad' : 'folder'} size={20} />
               <span className="min-w-0 flex-1">
                 <span className="block break-all font-medium">{sourceName(s)}</span>
-                <span className="block text-xs text-ink-2">{i === 0 ? 'Cambios en vivo' :
-                  new Date(s.modified).toLocaleString('es-PE', { dateStyle:'medium', timeStyle:'short' })}</span>
+                <span className="block text-xs text-ink-2">{i === 0 ? t('Cambios en vivo', 'Live changes') :
+                  new Date(s.modified).toLocaleString(es() ? 'es-PE' : 'en-US', { dateStyle:'medium', timeStyle:'short' })}</span>
               </span>
               {i === spec.selected && <Icon name="check" className="text-accent" />}
             </button>
           ))}
-          {spec.sources.length === 1 && <p className="mt-2 text-sm text-ink-2">Este juego todavía no tiene archivos .sav en Wolfrium.</p>}
+          {spec.sources.length === 1 && <p className="mt-2 text-sm text-ink-2">{t('Este juego todavía no tiene archivos .sav en Wolfrium.', 'This game has no .sav files in Wolfrium yet.')}</p>}
         </div>}
         {view === 'edit' && <ValueEditor item={field} value={changes[field.id] ?? field.value}
           onCancel={back} onSave={value => {
@@ -187,7 +192,7 @@ export default function Cheats({ spec, open, close, reply }) {
             </div>
           ))}
           <div className="cheat-buttons">
-            <Button variant="secondary" onClick={back}>Cancelar</Button>
+            <Button variant="secondary" onClick={back}>{t('Cancelar', 'Cancel')}</Button>
             <Button variant={view === 'discard' ? 'danger' : 'primary'} onClick={() => {
               if (view === 'apply') send({ id:'apply', changes });
               else if (view === 'restore') send({ id:'restore' });

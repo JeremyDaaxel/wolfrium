@@ -89,14 +89,14 @@ public final class WebSheet {
         view.setVisibility(View.VISIBLE);
         view.bringToFront();
         view.requestFocus();
-        run("WolfUI.show(" + JSONObject.quote(spec.toString()) + ")");
+        run("document.documentElement.lang=" + JSONObject.quote(AppLanguage.es() ? "es" : "en") + ";WolfUI.show(" + JSONObject.quote(spec.toString()) + ")");
     }
 
     public void hide() { if (isShowing()) run("WolfUI.hide()"); }
     public void toast(String text) {
         view.setVisibility(View.VISIBLE);
         run("WolfUI.theme(" + JSONObject.quote(theme(activity)) + "," + systemDark(activity) + ")");
-        run("WolfUI.toast(" + JSONObject.quote(text) + ")"); ui.postDelayed(() -> { if (handler == null) view.setVisibility(View.GONE); }, 2600); }
+        run("document.documentElement.lang=" + JSONObject.quote(AppLanguage.es() ? "es" : "en") + ";WolfUI.toast(" + JSONObject.quote(text) + ")"); ui.postDelayed(() -> { if (handler == null) view.setVisibility(View.GONE); }, 2600); }
     public void progress(String text) { run("WolfUI.progress(" + JSONObject.quote(text) + ")"); }
     /** A progress screen with a picture: the work is done, so the picture comes out of its mosaic and the screen closes. */
     /** Ends a progress screen with a picture: `title` (the game's name) above a pill saying `text`. */

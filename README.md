@@ -1,88 +1,93 @@
 <p align="center">
-  <img src="assets/wolfrium-banner.png" alt="Wolfrium — Beta disponible" width="100%">
+  <img src="assets/wolfrium-banner.png" alt="Wolfrium — Beta available now" width="100%">
 </p>
 
 <p align="center">
-  <img src="assets/wolfrium-logo.png" alt="Logo de Wolfrium" width="120">
+  <img src="assets/wolfrium-logo.png" alt="Wolfrium logo" width="120">
 </p>
 
 <h1 align="center">Wolfrium</h1>
 
 <p align="center">
-  Juegos de <b>WOLF RPG Editor</b> en Android, de forma nativa.<br>
-  Sin emular Windows, sin contenedores, sin configurar nada.
+  Play <b>WOLF RPG Editor</b> games natively on Android.<br>
+  No Windows emulation, no containers, no setup.
 </p>
 
 <p align="center">
-  <img alt="Estado" src="https://img.shields.io/badge/estado-beta-orange">
+  <img alt="Status" src="https://img.shields.io/badge/status-beta-orange">
   <img alt="Android" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
-  <img alt="WOLF 1 y 2" src="https://img.shields.io/badge/WOLF%201%20y%202-mejor%20soporte-green">
-  <img alt="WOLF 3" src="https://img.shields.io/badge/WOLF%203-en%20desarrollo-yellow">
+  <img alt="WOLF 1 and 2" src="https://img.shields.io/badge/WOLF%201%20%26%202-best%20support-green">
+  <img alt="WOLF 3" src="https://img.shields.io/badge/WOLF%203-in%20development-yellow">
 </p>
 
 ---
 
-## ¿Qué es?
+## What is it?
 
-Wolfrium es un motor escrito desde cero en Java para Android que lee los datos de un juego WOLF RPG (mapas, base de datos, eventos comunes, imágenes, sonido) y lo ejecuta directamente en el móvil. Abres la carpeta del juego, Wolfrium la importa a tu biblioteca y a jugar.
+Wolfrium is an engine written from scratch in Java for Android. It reads a WOLF RPG game's data (maps, databases, common events, pictures, sound) and runs it directly on your phone. Open the game's folder, Wolfrium adds it to your library, and you play.
 
-## Compatibilidad
+## Download
 
-| Versión de WOLF RPG Editor | Estado |
+Get the latest APK from [**Releases**](https://github.com/JeremyDaaxel/wolfrium/releases).
+
+## Compatibility
+
+| WOLF RPG Editor version | Status |
 |---|---|
-| **WOLF 1.x** | 🟢 Mejor soporte: muchos juegos se juegan bien, aunque todavía puede haber errores |
-| **WOLF 2.x** | 🟢 Mejor soporte: muchos juegos se juegan bien, aunque todavía puede haber errores |
-| **WOLF 3.x** (incluido Pro) | 🚧 En desarrollo: algunos juegos arrancan y se juegan, pero hay más diferencias |
+| **WOLF 1.x** | 🟢 Best support: many games play well, though there can still be bugs |
+| **WOLF 2.x** | 🟢 Best support: many games play well, though there can still be bugs |
+| **WOLF 3.x** (Pro included) | 🚧 In development: some games start and play, but there are more differences |
 
-Cada comportamiento del motor se compara con el `Game.exe` original de PC. Aun así, todavía es una beta: si un juego hace algo distinto que en PC, es un error que hay que corregir.
+Every engine behaviour is compared against the original PC `Game.exe`. It is still a beta: if a game behaves differently than on PC, that is a bug to fix.
 
-## ¿Por qué no Winlator?
+## Why not Winlator?
 
-Winlator (y apps parecidas) ejecutan el `Game.exe` de Windows dentro de un Windows emulado. Funciona en algunos casos, pero cuesta:
+Winlator (and similar apps) run the Windows `Game.exe` inside an emulated Windows. It works in some cases, but at a cost:
 
 | | **Wolfrium** | **Winlator** |
 |---|---|---|
-| Hasta llegar al título | Segundos | Más de un minuto, tras instalar Windows y crear un contenedor |
-| Controles | Botones táctiles pensados para WOLF | La pantalla hace de ratón; en WOLF muchas teclas (confirmar, cancelar) no llegan al juego |
-| Memoria | Una app normal | Windows entero emulado; deja el móvil casi sin RAM |
-| GPU | Cualquier Android | Bien en Adreno; problemas frecuentes en Mali |
-| Nombres en japonés | Sin problema, lee los datos directamente | La versión oficial no los soporta: texto roto o el juego no arranca |
-| Configuración | Ninguna | Drivers, contenedores, perfiles de controles… |
-| Rendimiento | ~60 fps en juegos pesados de WOLF 3 en gama media | Depende de la emulación x86 |
+| Time to the title screen | Seconds | Over a minute, after installing Windows and creating a container |
+| Controls | Touch buttons designed for WOLF | The screen acts as a mouse; in WOLF games many keys (confirm, cancel) never reach the game |
+| Memory | A regular app | A whole emulated Windows; leaves the phone almost out of RAM |
+| GPU | Any Android phone | Fine on Adreno; frequent problems on Mali |
+| Japanese file names | No problem, the data is read directly | Not supported by the official build: broken text or the game won't start |
+| Setup | None | Drivers, containers, control profiles… |
+| Performance | ~60 fps in heavy WOLF 3 games on a mid-range phone | Depends on x86 emulation |
 
-## Funciones
+## Features
 
-- Biblioteca de juegos con portadas.
-- Importa carpetas de juegos ya descomprimidas, incluidos archivos `.wolf` cifrados.
-- Partidas guardadas compatibles con el sistema de guardado del juego.
-- Mando táctil configurable y soporte de teclado.
-- Escalado a pantalla completa con composición a la resolución original del juego.
+- Game library with covers.
+- Imports unpacked game folders, including encrypted `.wolf` archives.
+- Save files that work with each game's own save system.
+- Configurable touch gamepad and keyboard support.
+- Full-screen scaling, composed at the game's original resolution.
+- English and Spanish interface.
 
-## Requisitos
+## Requirements
 
-- Android 8.0 o superior.
-- Los archivos del juego (Wolfrium no incluye juegos).
+- Android 8.0 or newer.
+- The game files (Wolfrium does not include any games).
 
-## Compilar
+## Building
 
-Desde la carpeta `android/` con JDK 17, Gradle 8.14 y el SDK de Android:
+From the `android/` folder with JDK 17, Gradle 8.14 and the Android SDK:
 
 ```powershell
 gradle :launcher:assembleRelease
 ```
 
-El APK queda en `android/launcher/build/outputs/apk/release/`.
+The APK ends up in `android/launcher/build/outputs/apk/release/`.
 
-## Estructura
+## Project layout
 
-| Carpeta | Contenido |
+| Folder | Contents |
 |---|---|
-| `android/app` | El motor (intérprete de eventos, mapas, imágenes, audio) |
-| `android/launcher` | La app Wolfrium: biblioteca, importación y ajustes |
-| `android/ui-web` | Interfaz de la biblioteca |
-| `android/engine-assets` | Fuentes e interfaz que se empaquetan en la app |
+| `android/app` | The engine (event interpreter, maps, pictures, audio) |
+| `android/launcher` | The Wolfrium app: library, import and settings |
+| `android/ui-web` | Library interface |
+| `android/engine-assets` | Fonts and interface packaged into the app |
 
-## Licencia
+## License
 
-© 2026 JeremyDaaxel. Todos los derechos reservados.
-WOLF RPG Editor es de SilverSecond / SmokingWOLF. Wolfrium no está afiliado a ellos y no distribuye ningún juego.
+© 2026 JeremyDaaxel. All rights reserved.
+WOLF RPG Editor belongs to SilverSecond / SmokingWOLF. Wolfrium is not affiliated with them and does not distribute any game.

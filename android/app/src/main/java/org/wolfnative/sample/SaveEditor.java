@@ -117,7 +117,7 @@ final class SaveEditor {
         editable.clear();
         snapshot = null;
         original = null;
-        JSONArray sources = new JSONArray().put(new JSONObject().put("name","Partida actual"));
+        JSONArray sources = new JSONArray().put(new JSONObject().put("name",AppLanguage.tr("Partida actual","Current game")));
         for (File f : files) {
             String path = relative(f);
             String label = path.regionMatches(true,0,"Save/",0,5) ? path.substring(5) : path;
@@ -135,7 +135,7 @@ final class SaveEditor {
         } catch (Exception e) {
             editable.clear();
             snapshot = null;
-            spec.put("error","No se pudo leer esta partida. Usa un archivo de Wolfrium o una partida de PC ya convertida.");
+            spec.put("error",AppLanguage.tr("No se pudo leer esta partida. Usa un archivo de Wolfrium o una partida de PC ya convertida.","Could not read this save. Use a Wolfrium file or an already converted PC save."));
         }
         return spec;
     }

@@ -18,6 +18,9 @@ import { WOLF_URL, pictureUrl } from './wolf.jsx';
 import { MENU_ITEM, MENU_ITEM_COMPACT, MENU_ITEM_ACTIVE, MENU_ITEMS_CONTAINER } from '@/components/base/dropdown/menu-styles';
 import MASCOT_PEEK from './assets/mascota-borde.png';
 import MASCOT_LYING from './assets/mascota-tumbada.png';
+import { t } from './i18n.js';
+// The in-game menu's last section ('Herramientas' / 'Tools') shows as a short «More» tab.
+const tools = title => title === 'Herramientas' || title === 'Tools';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 const EASE = [0.2, 0.8, 0.2, 1];
@@ -38,7 +41,7 @@ function Page({ spec, open, onBack, children }) {
     >
       <header className="safe-top safe-x sticky top-0 z-10 bg-page">
         <div className="mx-auto flex min-h-16 max-w-4xl items-center gap-3 py-2 short:min-h-14">
-          <motion.button aria-label="Volver" onClick={onBack} whileTap={TAP}
+          <motion.button aria-label={t('Volver', 'Back')} onClick={onBack} whileTap={TAP}
             className="-ml-2.5 grid h-11 w-11 shrink-0 place-items-center rounded-xl text-ink active:bg-raised">
             <Icon name="back" size={22} />
           </motion.button>
@@ -310,16 +313,16 @@ export function GameDrawer({ spec, open, reply, close }) {
             </div>
             <p className="mt-0.5 truncate text-[13px] text-ink-2">{spec.subtitle}</p>
           </div>
-          <button aria-label="Cerrar opciones" className="game-close" onClick={dismiss}>
+          <button aria-label={t('Cerrar opciones', 'Close options')} className="game-close" onClick={dismiss}>
             <Icon name="x" size={18} />
           </button>
         </header>
         <div className="game-tabs" role="tablist" aria-label="Secciones" onKeyDown={moveTab}>
           {spec.sections.map((sec, i) => (
             <button key={i} id={'game-tab-' + i} role="tab" aria-controls="game-settings"
-              aria-label={sec.title === 'Herramientas' ? 'Más herramientas' : sec.title} aria-selected={tab === i} tabIndex={tab === i ? 0 : -1}
+              aria-label={tools(sec.title) ? t('Más herramientas', 'More tools') : sec.title} aria-selected={tab === i} tabIndex={tab === i ? 0 : -1}
               onClick={() => setTab(i)}>
-              {sec.title === 'Herramientas' ? 'Más' : sec.title}
+              {tools(sec.title) ? t('Más', 'More') : sec.title}
             </button>
           ))}
         </div>
@@ -348,7 +351,7 @@ export function List({ spec, open, close }) {
   return (
     <Page spec={spec} open={open} onBack={() => close({ id: '__dismiss' })}>
       {spec.search && (
-        <BoardInput value={query} onChange={setQuery} placeholder={spec.searchHint || 'Buscar'} aria-label={spec.searchHint || 'Buscar'}
+        <BoardInput value={query} onChange={setQuery} placeholder={spec.searchHint || t('Buscar', 'Search')} aria-label={spec.searchHint || t('Buscar', 'Search')}
           leadingIcon={named('search')} className="mb-3" fieldClassName="h-12 rounded-xl" />
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-1.5">
@@ -360,7 +363,7 @@ export function List({ spec, open, close }) {
           </motion.button>
         ))}
       </div>
-      {items.length === 0 && <div className="py-10 text-center text-sm text-ink-muted">{spec.emptyText || 'Sin resultados'}</div>}
+      {items.length === 0 && <div className="py-10 text-center text-sm text-ink-muted">{spec.emptyText || t('Sin resultados', 'No results')}</div>}
     </Page>
   );
 }
@@ -376,7 +379,7 @@ const TONES = {
 
 export function Notice({ spec, open, close }) {
   const tone = TONES[spec.tone] || TONES.info;
-  const buttons = spec.buttons || [{ id: 'ok', label: 'Aceptar', style: 'primary' }];
+  const buttons = spec.buttons || [{ id: 'ok', label: t('Aceptar', 'OK'), style: 'primary' }];
   // spec.wave: pressing a button sends a colour wave (distortion-waves, MIT) up the panel from it, and the notice
   // fades out while the wave crosses it, then answers. live={false}: the pressed button's own animation would
   // otherwise keep re-taking the panel's picture and the wave never got drawn.
@@ -414,7 +417,7 @@ export function Notice({ spec, open, close }) {
         {spec.trace && (
           <details open={!!spec.traceOpen} className="mt-4 overflow-hidden rounded-xl bg-raised">
             <summary className="flex items-center gap-2 px-3.5 py-3 text-[13px] font-semibold text-ink-2">
-              <Icon name="code" size={15} />{spec.traceLabel || 'Detalles técnicos'}
+              <Icon name="code" size={15} />{spec.traceLabel || t('Detalles técnicos', 'Technical details')}
             </summary>
             <pre className="max-h-[32vh] select-text overflow-auto whitespace-pre-wrap break-words px-3.5 pb-3 text-xs tabular-nums leading-relaxed text-ink-2">
               {spec.trace}
@@ -453,8 +456,8 @@ export function Input({ spec, open, close }) {
   }, []);
   const press = id => close(id === 'ok' ? { id, value: text } : { id });
   const buttons = [
-    ...(spec.cancelable ? [{ id: 'cancel', label: spec.cancelLabel || 'Cancelar', style: 'ghost' }] : []),
-    { id: 'ok', label: spec.okLabel || 'Aceptar', style: 'primary' },
+    ...(spec.cancelable ? [{ id: 'cancel', label: spec.cancelLabel || t('Cancelar', 'Cancel'), style: 'ghost' }] : []),
+    { id: 'ok', label: spec.okLabel || t('Aceptar', 'OK'), style: 'primary' },
   ];
   return (
     <Dialog open={open} onScrim={() => {}}>
@@ -527,7 +530,7 @@ export function Progress({ spec, open, message, revealed, revealTitle, close }) 
         {revealed && (
           <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.25, ease: EASE }}>
             <ModalFooter>
-              <Button variant="primary" onClick={leave} className="h-11 w-full rounded-xl text-[15px]">{spec.okLabel || 'Aceptar'}</Button>
+              <Button variant="primary" onClick={leave} className="h-11 w-full rounded-xl text-[15px]">{spec.okLabel || t('Aceptar', 'OK')}</Button>
             </ModalFooter>
           </motion.div>
         )}

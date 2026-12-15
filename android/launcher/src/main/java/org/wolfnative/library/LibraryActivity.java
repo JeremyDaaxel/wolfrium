@@ -38,6 +38,10 @@ import java.util.Locale;
  * installed per-game WOLF Native APKs. Does not read game saves.
  */
 public final class LibraryActivity extends Activity {
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(org.wolfnative.sample.AppLanguage.wrap(base));
+    }
+
     // Three colors, as in the web screens (android/ui-web/src/index.css): neutral greys, the brand orange, red.
     // Each has a light and a dark value; WebSheet.dark() picks by the "theme" setting (system, light or dark).
     private int PAGE, SURFACE, RAISED, INK, INK2, MUTED, ORANGE;
@@ -91,6 +95,8 @@ public final class LibraryActivity extends Activity {
         String themeAtOpen = display.getString("theme", "system");
         org.json.JSONObject menu = org.wolfnative.sample.WebSheet.menu("settings", getString(R.string.settings), getString(R.string.app_name) + " " + engineVersion(), true,
             org.wolfnative.sample.WebSheet.section(es ? "Apariencia" : "Appearance",
+                org.wolfnative.sample.WebSheet.choice("language", "font", es ? "Idioma" : "Language", null,
+                    org.wolfnative.sample.AppLanguage.get(this), "en|English", "es|Español"),
                 org.wolfnative.sample.WebSheet.choice("theme", "theme", es ? "Tema" : "Theme", null, themeAtOpen,
                     es ? "system|Sistema" : "system|System", es ? "light|Claro" : "light|Light", es ? "dark|Oscuro" : "dark|Dark")),
             org.wolfnative.sample.WebSheet.section(es ? "Biblioteca" : "Library",
@@ -114,6 +120,9 @@ public final class LibraryActivity extends Activity {
                 // The settings page repaints itself; the library under it is rebuilt now, so it is already in the
                 // new theme when the page slides away (rebuilding on close showed the old one for a moment).
                 case "theme": display.edit().putString("theme", value).apply(); buildLibrary(); showGames(); return;
+                case "language":
+                    if (value.equals(org.wolfnative.sample.AppLanguage.get(this))) return;
+                    org.wolfnative.sample.AppLanguage.set(this, value); recreate(); return;
             }
             if (!a.optBoolean("closed")) return;
             if ("refresh".equals(id)) showGames();
@@ -202,7 +211,7 @@ public final class LibraryActivity extends Activity {
         welcomeVoice();
     }
 
-    /** First time the app opens: a spoken welcome (res/raw/welcome.mp3, AI voice) pointing to the guide (Ayuda). */
+    /** First time the app opens: a spoken welcome (res/raw/welcome.mp3) pointing to the guide (Ayuda). */
     private void welcomeVoice() {
         android.content.SharedPreferences prefs = getSharedPreferences("library", MODE_PRIVATE);
         if (prefs.getBoolean("welcome_voice", false)) return;
@@ -572,9 +581,12 @@ public final class LibraryActivity extends Activity {
         String title = info.optString("title", dir.getName());
         // The page shows the name the library shows (Game.dat's title can be a credit line, e.g. "Translated by ...").
         org.json.JSONObject menu = org.wolfnative.sample.WebSheet.menu("play", info.optString("name", title), null, false,
-            org.wolfnative.sample.WebSheet.section(es ? "Elige el motor gráfico" : "Choose a game engine",
-                org.wolfnative.sample.WebSheet.item("native", "play", "Wolfrium", es ? "Nativo · Tus partidas" : "Native · Your saves"),
-                org.wolfnative.sample.WebSheet.item("retrom", "fast", "Retrom", es ? "Web · Más lento, sin partidas" : "Web · Slower, no saves")),
+            hasRetrom()
+                ? org.wolfnative.sample.WebSheet.section(es ? "Elige el motor gráfico" : "Choose a game engine",
+                    org.wolfnative.sample.WebSheet.item("native", "play", "Wolfrium", es ? "Nativo · Tus partidas" : "Native · Your saves"),
+                    org.wolfnative.sample.WebSheet.item("retrom", "fast", "Retrom", es ? "Web · Más lento, sin partidas" : "Web · Slower, no saves"))
+                : org.wolfnative.sample.WebSheet.section(null,
+                    org.wolfnative.sample.WebSheet.item("native", "play", es ? "Jugar" : "Play", es ? "Tus partidas" : "Your saves")),
             org.wolfnative.sample.WebSheet.section(null,
                 org.wolfnative.sample.WebSheet.item("reimport", "refresh", es ? "Reimportar" : "Import again", null),
                 org.wolfnative.sample.WebSheet.item("cover", "photo", es ? "Cambiar foto" : "Change picture", null)));
@@ -591,6 +603,12 @@ public final class LibraryActivity extends Activity {
                 try { startActivityForResult(pick, PICK_COVER); } catch (android.content.ActivityNotFoundException ex) { coverFor = null; }
             }
         });
+    }
+
+    /** The Retrom web engine is offered only when its files were packaged with the app. */
+    private boolean hasRetrom() {
+        try (java.io.InputStream ignored = getAssets().open("lab/wolf_bg.wasm")) { return true; }
+        catch (java.io.IOException missing) { return false; }
     }
 
     private void openWeb(File dir, String title, String engine) {

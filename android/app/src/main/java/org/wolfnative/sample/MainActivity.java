@@ -21,6 +21,11 @@ import java.util.*;
  * no game-specific logic lives here. Unknown commands stop with a diagnostic.
  */
 public class MainActivity extends Activity implements Interpreter.Host, Memory.Live, TouchPad.Listener {
+    private static String T(String es, String en) { return AppLanguage.tr(es, en); }
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(org.wolfnative.sample.AppLanguage.wrap(base));
+    }
+
     static final String TAG = "WolfNative";
     /**
      * Commands per frame shared by every running event, as Game.exe counts them: 500000 in WOLF 2 (2.22 dispatcher
@@ -249,7 +254,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         // The converted JSON can be tens of MB (Aika Kenran: 34 MB of common events): it is read and parsed off the
         // main thread, or Android reports Wolfrium as not responding before the game starts.
         android.widget.TextView loading = new android.widget.TextView(this);
-        loading.setText("Cargando…"); loading.setTextColor(Color.GRAY); loading.setGravity(android.view.Gravity.CENTER);
+        loading.setText(T("Cargando…", "Loading…")); loading.setTextColor(Color.GRAY); loading.setGravity(android.view.Gravity.CENTER);
         loading.setBackgroundColor(Color.BLACK);
         setContentView(loading);
         new Thread(() -> {
@@ -257,7 +262,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
                 loadData();
                 runOnUiThread(() -> { try { if (!isFinishing() && !isDestroyed()) startGame(); } finally { loaded.countDown(); } });
             } catch (Throwable ex) {
-                runOnUiThread(() -> { try { fatal(ex instanceof Exception ? (Exception) ex : new RuntimeException("Memoria insuficiente al cargar el juego", ex)); } finally { loaded.countDown(); } });
+                runOnUiThread(() -> { try { fatal(ex instanceof Exception ? (Exception) ex : new RuntimeException(T("Memoria insuficiente al cargar el juego", "Not enough memory to load the game"), ex)); } finally { loaded.countDown(); } });
             }
         }, "WolfriumLoad").start();
     }
@@ -474,9 +479,9 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
     }
     void fatal(Exception e) {
         Log.e(TAG, "Runtime", e);
-        if (sheet == null) { new AlertDialog.Builder(this).setTitle("Error de lectura").setMessage(e.toString()).setPositiveButton("Cerrar", (d, w) -> finish()).show(); return; }
-        sheet.show(WebSheet.notice("error", "Error de lectura", "Wolfrium no pudo leer un archivo de este juego. Volver a importarlo suele resolverlo.",
-            e.toString(), "close|Cerrar el juego|primary"), a -> finish());
+        if (sheet == null) { new AlertDialog.Builder(this).setTitle(T("Error de lectura", "Read error")).setMessage(e.toString()).setPositiveButton(T("Cerrar", "Close"), (d, w) -> finish()).show(); return; }
+        sheet.show(WebSheet.notice("error", T("Error de lectura", "Read error"), T("Wolfrium no pudo leer un archivo de este juego. Volver a importarlo suele resolverlo.", "Wolfrium could not read a file of this game. Importing it again usually fixes it."),
+            e.toString(), T("close|Cerrar el juego|primary", "close|Close the game|primary")), a -> finish());
     }
     JSONArray rows(int type) throws Exception { return systemTypes.getJSONObject(type).getJSONArray("rows"); }
 
@@ -753,9 +758,10 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             return;
         }
         in.blocked = true; uiBlocked = true;
-        sheet.show(WebSheet.notice("error", "Evento detenido",
-                "Wolfrium no pudo ejecutar esta instrucción. Si omites el evento, podrías perder parte de la escena o impedir que avance la partida.",
-                detail, "title|Volver al título|ghost", "skip|Continuar sin este evento|primary"), a -> {
+        sheet.show(WebSheet.notice("error", T("Evento detenido", "Event stopped"),
+                T("Wolfrium no pudo ejecutar esta instrucción. Si omites el evento, podrías perder parte de la escena o impedir que avance la partida.",
+                  "Wolfrium could not run this instruction. Skipping the event may lose part of the scene or stop the game from progressing."),
+                detail, T("title|Volver al título|ghost", "title|Back to title|ghost"), T("skip|Continuar sin este evento|primary", "skip|Continue without this event|primary")), a -> {
             uiBlocked = false;
             if ("skip".equals(a.optString("id"))) {
                 if (mainCommon >= 0) haltedCommon.add(mainCommon);
@@ -2116,7 +2122,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         if (dialogOpen()) return false;
         uiBlocked = true; heldX = heldY = 0;
         JSONObject spec = new JSONObject();
-        try { spec.put("type", "input").put("title", "Escribe el texto").put("value", initial).put("maxLength", maxLength).put("cancelable", cancelable); } catch (Exception ignored) {}
+        try { spec.put("type", "input").put("title", T("Escribe el texto", "Enter the text")).put("value", initial).put("maxLength", maxLength).put("cancelable", cancelable); } catch (Exception ignored) {}
         sheet.show(spec, a -> {
             uiBlocked = false;
             in.provideText("ok".equals(a.optString("id")) ? a.optString("value") : null);
@@ -2882,7 +2888,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
     private void editorFailed(Exception ex) {
         Log.e(TAG, "Save editor", ex);
         uiBlocked = editingValues = false;
-        sheet.toast("No se pudo abrir el editor de trucos");
+        sheet.toast(T("No se pudo abrir el editor de trucos", "Could not open the cheat editor"));
     }
 
     private void showCheats(SaveEditor editor, int slot, String status) throws Exception {
@@ -2904,16 +2910,16 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
                 String message;
                 if ("apply".equals(action)) {
                     editor.apply(answer.getJSONObject("changes"));
-                    message = slot == 0 ? "Aplicado. Guarda en el juego para conservarlo."
-                        : "Partida editada. Cárgala antes de volver a guardar.";
+                    message = slot == 0 ? T("Aplicado. Guarda en el juego para conservarlo.", "Applied. Save in the game to keep it.")
+                        : T("Partida editada. Cárgala antes de volver a guardar.", "Save edited. Load it before saving again.");
                 } else if ("restore".equals(action)) {
                     editor.restore();
-                    message = "Copia restaurada";
+                    message = T("Copia restaurada", "Backup restored");
                 } else return;
                 showCheats(editor,slot,message);
             } catch (Exception ex) {
                 Log.w(TAG, "Save editor change rejected", ex);
-                try { showCheats(editor,slot,"No se aplicaron los cambios. Revisa los valores e inténtalo de nuevo."); }
+                try { showCheats(editor,slot,T("No se aplicaron los cambios. Revisa los valores e inténtalo de nuevo.", "The changes were not applied. Check the values and try again.")); }
                 catch (Exception e) { editorFailed(e); }
             }
         });
@@ -2931,21 +2937,21 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         pad.reset();
         heldX = heldY = hardwareHeld = 0;
         JSONObject menu = WebSheet.gameOptions(gameName(), compatibility.sys115, engineVersion(),
-            WebSheet.section("Partida",
-                WebSheet.choice("speed", "fast", "Velocidad", "Acelera textos, animaciones y combates", String.valueOf(speed), "1|1×", "2|2×", "4|4×"),
-                WebSheet.item("screenshot", "camera", "Captura de pantalla", "Se guarda en Imágenes › Wolfrium"),
-                danger(WebSheet.item("title", "home", "Volver al título", null))),
-            WebSheet.section("Pantalla",
-                WebSheet.choice("scale", "screen", "Escala", null, display.getString("scale", "fit"), "fit|Ajustar", "integer|Píxel exacto", "stretch|Estirar"),
-                WebSheet.choice("filter", "sparkle", "Filtro", null, display.getBoolean("smooth", false) ? "smooth" : "sharp", "sharp|Nítido", "smooth|Suavizado")),
-            WebSheet.section("Controles",
-                WebSheet.choice("style", "palette", "Estilo", null, "mando".equals(pad.style()) ? "mando" : "lemuroid", "mando|Xbox 360", "lemuroid|Contorno"),
-                WebSheet.choice("opacity", "opacity", "Opacidad", null, String.valueOf(pad.opacity()), "25|25 %", "50|50 %", "75|75 %", "100|100 %"),
-                WebSheet.toggle("vibrate", "vibrate", "Vibración", "Al pulsar los botones", display.getBoolean("vibrate", false)),
-                WebSheet.item("edit", "gamepad", "Editar controles", "Mover y cambiar el tamaño de los botones")),
-            WebSheet.section("Herramientas",
-                WebSheet.item("map", "map", "Explorar mapa", null),
-                counted(WebSheet.item("issues", "shield", "Estado de compatibilidad", null), issues.size())));
+            WebSheet.section(T("Partida", "Game"),
+                WebSheet.choice("speed", "fast", T("Velocidad", "Speed"), T("Acelera textos, animaciones y combates", "Speeds up text, animations and battles"), String.valueOf(speed), "1|1×", "2|2×", "4|4×"),
+                WebSheet.item("screenshot", "camera", T("Captura de pantalla", "Screenshot"), T("Se guarda en Imágenes › Wolfrium", "Saved to Pictures › Wolfrium")),
+                danger(WebSheet.item("title", "home", T("Volver al título", "Back to title"), null))),
+            WebSheet.section(T("Pantalla", "Display"),
+                WebSheet.choice("scale", "screen", T("Escala", "Scale"), null, display.getString("scale", "fit"), T("fit|Ajustar", "fit|Fit"), T("integer|Píxel exacto", "integer|Pixel-exact"), T("stretch|Estirar", "stretch|Stretch")),
+                WebSheet.choice("filter", "sparkle", T("Filtro", "Filter"), null, display.getBoolean("smooth", false) ? "smooth" : "sharp", T("sharp|Nítido", "sharp|Sharp"), T("smooth|Suavizado", "smooth|Smooth"))),
+            WebSheet.section(T("Controles", "Controls"),
+                WebSheet.choice("style", "palette", T("Estilo", "Style"), null, "mando".equals(pad.style()) ? "mando" : "lemuroid", "mando|Xbox 360", T("lemuroid|Contorno", "lemuroid|Outline")),
+                WebSheet.choice("opacity", "opacity", T("Opacidad", "Opacity"), null, String.valueOf(pad.opacity()), "25|25 %", "50|50 %", "75|75 %", "100|100 %"),
+                WebSheet.toggle("vibrate", "vibrate", T("Vibración", "Vibration"), T("Al pulsar los botones", "On button press"), display.getBoolean("vibrate", false)),
+                WebSheet.item("edit", "gamepad", T("Editar controles", "Edit controls"), T("Mover y cambiar el tamaño de los botones", "Move and resize the buttons"))),
+            WebSheet.section(T("Herramientas", "Tools"),
+                WebSheet.item("map", "map", T("Explorar mapa", "Explore map"), null),
+                counted(WebSheet.item("issues", "shield", T("Estado de compatibilidad", "Compatibility status"), null), issues.size())));
         if (toolsTab) try { menu.put("initialTab", 3); } catch (org.json.JSONException ignored) {}
         WebSheet.image(menu, WebSheet.gameImage(this, gameDir));
         sheet.show(menu, a -> {
@@ -2996,7 +3002,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
                 try (java.io.OutputStream out = new java.io.FileOutputStream(new File(dir, name))) { shot.compress(Bitmap.CompressFormat.PNG, 100, out); }
             }
             shot.recycle();
-            sheet.toast("Captura guardada en Imágenes › Wolfrium");
+            sheet.toast(T("Captura guardada en Imágenes › Wolfrium", "Screenshot saved to Pictures › Wolfrium"));
         } catch (Exception e) { Log.e(TAG, "Screenshot", e); sheet.toast("No se pudo guardar la captura"); }
     }
 
@@ -3006,8 +3012,8 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             JSONArray items = new JSONArray();
             for (int i = 0; i < settings.length(); i++)
                 items.put(new JSONObject().put("id", String.valueOf(i)).put("num", i).put("label", settings.getJSONArray(i).getString(0).replace("MapData/", "")));
-            JSONObject spec = new JSONObject().put("type", "list").put("icon", "map").put("title", "Explorar mapa")
-                .put("subtitle", settings.length() + " mapas").put("search", true).put("searchHint", "Buscar por nombre o número").put("items", items);
+            JSONObject spec = new JSONObject().put("type", "list").put("icon", "map").put("title", T("Explorar mapa", "Explore map"))
+                .put("subtitle", settings.length() + T(" mapas", " maps")).put("search", true).put("searchHint", T("Buscar por nombre o número", "Search by name or number")).put("items", items);
             sheet.show(spec, pick -> {
                 if (!pick.optBoolean("closed") || pick.optString("id").startsWith("__")) { immersive(); return; }
                 int w = Integer.parseInt(pick.optString("id"));
@@ -3038,11 +3044,13 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         int n = 0;
         for (Map.Entry<String, Integer> e : issues.entrySet()) { if (n++ == 60) { s.append("…"); break; } s.append(e.getKey()).append(e.getValue() > 1 ? " ×" + e.getValue() : "").append('\n'); }
         JSONObject spec = issues.isEmpty()
-            ? WebSheet.notice("success", "Todo en orden", "Ninguna instrucción de esta partida se ha aproximado ni omitido.", null, "ok|Cerrar|primary")
-            : WebSheet.notice("warning", "Estado de compatibilidad",
-                issues.size() + (issues.size() == 1 ? " aviso" : " avisos") + " en esta sesión. Wolfrium sigue el comportamiento del Game.exe original; estos puntos aún se aproximan.",
-                s.toString().trim(), "ok|Cerrar|primary");
-        try { spec.put("dismissible", true).put("traceOpen", true).put("traceLabel", "Avisos"); } catch (Exception ignored) {}
+            ? WebSheet.notice("success", T("Todo en orden", "All good"), T("Ninguna instrucción de esta partida se ha aproximado ni omitido.", "No instruction in this session was approximated or skipped."), null, T("ok|Cerrar|primary", "ok|Close|primary"))
+            : WebSheet.notice("warning", T("Estado de compatibilidad", "Compatibility status"),
+                AppLanguage.es()
+                    ? issues.size() + (issues.size() == 1 ? " aviso" : " avisos") + " en esta sesión. Wolfrium sigue el comportamiento del Game.exe original; estos puntos aún se aproximan."
+                    : issues.size() + (issues.size() == 1 ? " warning" : " warnings") + " in this session. Wolfrium follows the original Game.exe; these points are still approximated.",
+                s.toString().trim(), T("ok|Cerrar|primary", "ok|Close|primary"));
+        try { spec.put("dismissible", true).put("traceOpen", true).put("traceLabel", T("Avisos", "Warnings")); } catch (Exception ignored) {}
         sheet.show(spec, a -> immersive());
     }
 

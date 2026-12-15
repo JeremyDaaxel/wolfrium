@@ -127,7 +127,7 @@ final class TouchPad {
     private int selected = -1, dragPointer = -1;
     private float dragDX, dragDY, pinchStart, pinchSize;
     private final RectF[] editButtons = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
-    private static final String[] EDIT_LABELS = {"−", "+", "Cruceta", "Restablecer", "Listo"};
+    private static String[] editLabels() { return new String[] {"−", "+", AppLanguage.tr("Cruceta", "D-pad"), AppLanguage.tr("Restablecer", "Reset"), AppLanguage.tr("Listo", "Done")}; }
     private final RectF editBar = new RectF();
 
     /** The labels' font (Inter, Wolfrium's UI font). */
@@ -192,7 +192,7 @@ final class TouchPad {
         float bh = 40 * density, pad = 6 * density, gap = 4 * density, sep = 10 * density;
         label.setTextSize(14 * density);
         float[] bw = new float[5];
-        for (int i = 0; i < 5; i++) bw[i] = i < 2 ? bh * 1.15f : label.measureText(i == 2 ? "Joystick" : EDIT_LABELS[i]) + 32 * density;
+        for (int i = 0; i < 5; i++) bw[i] = i < 2 ? bh * 1.15f : label.measureText(i == 2 ? "Joystick" : editLabels()[i]) + 32 * density;
         float total = pad * 2 + bw[0] + bw[1] + bw[2] + bw[3] + bw[4] + gap * 2 + sep * 2;
         float x = (w - total) / 2, top = 14 * density;
         editBar.set(x, top, x + total, top + bh + pad * 2);
@@ -330,7 +330,7 @@ final class TouchPad {
         c.drawText(FACE_NAMES[b], x, y + r * 0.32f, label);
     }
 
-    private void menuButton(Canvas c, boolean mando) { pill(c, mando, menuRect(), menuPointer >= 0, null, "Menú", true); }
+    private void menuButton(Canvas c, boolean mando) { pill(c, mando, menuRect(), menuPointer >= 0, null, AppLanguage.tr("Menú", "Menu"), true); }
 
     /** Pill with an icon (null: the three-line menu glyph) and a label, centred together. */
     private void pill(Canvas c, boolean mando, RectF m, boolean on, Path icon, String text, boolean withIcon) {
@@ -403,7 +403,7 @@ final class TouchPad {
             if (i == 4) { fill.setColor(Color.rgb(255, 112, 32)); c.drawRoundRect(r, r.height() / 2, r.height() / 2, fill); }
             label.setColor(i == 4 ? Color.WHITE : enabled ? Color.rgb(244, 244, 245) : Color.rgb(82, 82, 91));
             label.setTextSize(i < 2 ? 22 * density : 14 * density);
-            String text = i == 2 ? (visible[JOY] ? "Cruceta" : "Joystick") : EDIT_LABELS[i];
+            String text = i == 2 ? (visible[JOY] ? AppLanguage.tr("Cruceta", "D-pad") : "Joystick") : editLabels()[i];
             c.drawText(text, r.centerX(), r.centerY() + (i < 2 ? 7.5f : 5) * density, label);
         }
         stroke.setColor(Color.rgb(63, 63, 70)); stroke.setStrokeWidth(1 * density);
@@ -411,7 +411,8 @@ final class TouchPad {
             float x = editButtons[i].right + 5 * density;
             c.drawLine(x, editButtons[i].top + 10 * density, x, editButtons[i].bottom - 10 * density, stroke);
         }
-        String hint = selected < 0 ? "Toca un control y arrástralo · pellizca para el tamaño" : "Arrastra para mover · − / + o pellizca para el tamaño";
+        String hint = selected < 0 ? AppLanguage.tr("Toca un control y arrástralo · pellizca para el tamaño", "Touch a control and drag it · pinch to resize")
+            : AppLanguage.tr("Arrastra para mover · − / + o pellizca para el tamaño", "Drag to move · − / + or pinch to resize");
         label.setTextSize(13 * density);
         float tw = label.measureText(hint), top = editBar.bottom + 8 * density, ch = 30 * density;
         RectF chip = new RectF(w / 2f - tw / 2 - 14 * density, top, w / 2f + tw / 2 + 14 * density, top + ch);

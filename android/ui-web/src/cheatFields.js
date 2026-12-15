@@ -1,4 +1,5 @@
 // Names are hints from this project's databases. Always show the raw address alongside the hint.
+import { t } from './i18n.js';
 const clean = value => String(value ?? '').normalize('NFKC').trim();
 const aliases = new Map([
   ['Dinero', '所持金|お金|資金|ゴールド|gold|money|currency|cash|dinero|oro'],
@@ -15,8 +16,12 @@ const aliases = new Map([
   ['Capítulo', 'chapter|チャプター|capítulo'],
 ].flatMap(([label, names]) => names.split('|').map(n => [n, label])));
 
+const ENGLISH = { 'Dinero': 'Money', 'Vida': 'HP', 'Vida máxima': 'Max HP', 'Magia': 'MP', 'Magia máxima': 'Max MP', 'Nivel': 'Level', 'Experiencia': 'Experience', 'Ataque': 'Attack', 'Defensa': 'Defense', 'Agilidad': 'Agility', 'Cantidad': 'Amount', 'Capítulo': 'Chapter' };
+
+// The label in the app's language; the Spanish one stays the key.
 function hint(name) {
-  return aliases.get(name.toLowerCase().replace(/^[▶▼○■・\s]+|[：:].*$/gu, '').trim());
+  const label = aliases.get(name.toLowerCase().replace(/^[▶▼○■・\s]+|[：:].*$/gu, '').trim());
+  return label && t(label, ENGLISH[label]);
 }
 
 function variablePath(key) {
@@ -27,8 +32,8 @@ function variablePath(key) {
   }
   if (n >= 9000000 && n < 9100000) return 'Sys[' + (n - 9000000) + ']';
   if (n >= 15000000 && n < 16000000) return 'CE ' + Math.floor((n - 15000000) / 100) + ' · Self ' + n % 100;
-  if (n >= 2 ** 40) return 'Mapa ' + Math.floor((n - 2 ** 40) / 2 ** 24)
-    + ' · Evento ' + Math.floor(n % 2 ** 24 / 10) + ' · Self ' + n % 10;
+  if (n >= 2 ** 40) return t('Mapa ', 'Map ') + Math.floor((n - 2 ** 40) / 2 ** 24)
+    + t(' · Evento ', ' · Event ') + Math.floor(n % 2 ** 24 / 10) + ' · Self ' + n % 10;
   return 'Variable ' + key;
 }
 
@@ -39,25 +44,25 @@ export function cheatFields(spec) {
     const title = label ? label + ' · ' + name : name || raw;
     const detail = path + (name ? ' · ' + raw : '');
     items.push({ id, title, detail, value, group, identified: !!label,
-      rank: (label ? label === 'Dinero' ? 0 : 5 : name ? 16 : 24) + priority + (value === 0 ? 1 : 0),
+      rank: (label ? label === t('Dinero', 'Money') ? 0 : 5 : name ? 16 : 24) + priority + (value === 0 ? 1 : 0),
       search: (title + ' ' + detail + ' ' + id.slice(1)).toLowerCase() });
   };
   for (const [key, name, value] of spec.variables ?? []) {
     const path = variablePath(key);
-    add('n' + key, clean(name), 'N.º ' + key, path, value, 'vars', path.startsWith('V') ? 0 : 8);
+    add('n' + key, clean(name), t('N.º ', 'No. ') + key, path, value, 'vars', path.startsWith('V') ? 0 : 8);
   }
   for (const table of spec.tables ?? []) {
-    const name = clean(table.name) || 'Tabla ' + table.id;
+    const name = clean(table.name) || t('Tabla ', 'Table ') + table.id;
     const fields = table.fields.map(clean);
     for (const [r, rowName, row] of table.rows) {
       const rowLabel = clean(rowName);
-      const path = name + ' · ' + (rowLabel || 'Fila ' + r);
+      const path = name + ' · ' + (rowLabel || t('Fila ', 'Row ') + r);
       row.forEach((value, f) => {
         if (!Number.isInteger(value)) return;
         const key = table.id + ':' + r + ':' + f;
         const field = fields[f] || '';
         const useRow = rowLabel && (!field || ['数','数値','value'].includes(field));
-        add('d' + key, useRow ? rowLabel : field, useRow ? name + ' · ' + (field || 'Fila ' + r) : path,
+        add('d' + key, useRow ? rowLabel : field, useRow ? name + ' · ' + (field || t('Fila ', 'Row ') + r) : path,
             'DB[' + key + ']', value, 'db', r === 0 ? 0 : 2);
       });
     }
