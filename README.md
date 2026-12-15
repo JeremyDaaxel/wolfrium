@@ -9,8 +9,8 @@
 <h1 align="center">Wolfrium</h1>
 
 <p align="center">
-  Play <b>WOLF RPG Editor</b> games natively on Android.<br>
-  No Windows emulation, no containers, no setup.
+  <b>WOLF RPG emulator / player for Android.</b> Play <b>WOLF RPG Editor</b> (ウディタ) games natively on your phone.<br>
+  No Windows emulation, no containers, no setup. A faster alternative to Winlator.
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 ## What is it?
 
-Wolfrium is an engine written from scratch in Java for Android. It reads a WOLF RPG game's data (maps, databases, common events, pictures, sound) and runs it directly on your phone. Open the game's folder, Wolfrium adds it to your library, and you play.
+Wolfrium lets you **play WOLF RPG games on Android**. It is an engine written from scratch in Java for Android. It reads a WOLF RPG game's data (maps, databases, common events, pictures, sound) and runs it directly on your phone. Open the game's folder, Wolfrium adds it to your library, and you play.
 
 ## Download
 
@@ -86,6 +86,23 @@ The APK ends up in `android/launcher/build/outputs/apk/release/`.
 | `android/launcher` | The Wolfrium app: library, import and settings |
 | `android/ui-web` | Library interface |
 | `android/engine-assets` | Fonts and interface packaged into the app |
+
+## FAQ
+
+**How do I play WOLF RPG games on Android?**
+Install the Wolfrium APK from [Releases](https://github.com/JeremyDaaxel/wolfrium/releases), copy the game's folder to your phone and open it with **+ Open folder**.
+
+**Is Wolfrium a WOLF RPG emulator?**
+Not exactly. Emulators like Winlator run the Windows `Game.exe` inside an emulated PC. Wolfrium is a native player: it reads the game's data and runs it directly, which is why it starts in seconds and runs at ~60 fps.
+
+**Does it work with WOLF RPG Editor 3 / WOLF RPG Pro games?**
+Partly. WOLF 1 and 2 games have the best support; WOLF 3 and Pro games are in development.
+
+**Does it work with RPG Maker games?**
+No. Wolfrium is only for games made with WOLF RPG Editor (ウディタ / WOLF RPGエディター).
+
+**Can I use my PC saves?**
+Wolfrium keeps its own saves for each game, compatible with the game's save system.
 
 ## License
 
