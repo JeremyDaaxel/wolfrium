@@ -17,7 +17,7 @@ import org.json.JSONObject;
 /**
  * Reads a save of the PC player (Save/SaveDataNN.sav) into the save of this engine (Memory.snapshot plus
  * MainActivity.saveGame "state"). Layout:, checked on 123 saves of WOLF 2 (versions 0x7D, 0x7F and
- * 0x80) and on saves of WOLF 3 (0x8C, 0x8E, 0x9E, 0x9F and 0xA0). What each field means was measured by saving in the original players
+ * 0x80) and on saves of WOLF 3 (0x8C, 0x8E, 0x92, 0x99, 0x9E, 0x9F and 0xA0; the ones between follow the loader of 3.69). What each field means was measured by saving in the original players
  *.
  * The whole file has to be understood, up to its last byte: anything else is refused rather than half loaded.
  */
@@ -80,12 +80,25 @@ public final class PcSave {
         at = 20;
     }
 
-    /** WOLF 3: every byte with one of 128 of MT19937, then an LZ4 block; the header keeps a check of each step. */
+    /**
+     * WOLF 3 (byte 8 of the header): 3 changes every byte with one of 128 of MT19937, then an LZ4 block; 2 is the same
+     * without the exchange of 20 bytes; 255 uses ChaCha20 (games packed with that cipher). 2 and 3 keep a check of each step.
+     */
     private void decrypt3() throws Refused {
-        if (data[8] != 3) throw new Refused("cipher " + (data[8] & 0xff), data[8] == 1 || data[8] == 2 || data[8] == -1);
-        int a = (data[11] & 0xff) % 30 + 20, b = (data[14] & 0xff) % 40 + 80;
-        if (data.length < b + 20) throw new Refused("too short");
-        for (int i = 0; i < 20; i++) { byte t = data[a + i]; data[a + i] = data[b + i]; data[b + i] = t; }
+        int cipher = data[8] & 0xff;
+        if (cipher == 255) {
+            chacha();
+            at = 20;
+            unpack();
+            at = 0;
+            return;
+        }
+        if (cipher != 2 && cipher != 3) throw new Refused("cipher " + cipher, cipher == 1);
+        if (cipher == 3) {
+            int a = (data[11] & 0xff) % 30 + 20, b = (data[14] & 0xff) % 40 + 80;
+            if (data.length < b + 20) throw new Refused("too short");
+            for (int i = 0; i < 20; i++) { byte t = data[a + i]; data[a + i] = data[b + i]; data[b + i] = t; }
+        }
         int seed = (data[0] & 0xff) << 16 | (data[1] & 0xff) << 8 | data[5] & 0xff;
         seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
         byte[] key = twister(seed);
@@ -94,15 +107,47 @@ public final class PcSave {
         if ((byte) sum != data[3]) throw new Refused("damaged: sum");
         int head = data[9] & 0xff, expected = (data[4] & 0xff) << 8 | data[7] & 0xff;
         at = 20;
-        int size = int4(), packed = int4();
-        if (packed != data.length - 28 || size < 32 || size > 1 << 28) throw new Refused("sizes " + size + ", " + packed);
-        try { data = WolfConverter.lz4Block(Arrays.copyOfRange(data, 28, data.length), size); }
-        catch (Exception e) { throw new Refused("damaged: " + e.getMessage()); }
+        unpack();
         int x = 0;
         for (byte v : data) x ^= v & 0xff;
         int check = head % 3 == 0 ? (head ^ x) * 7 + 0x11 : head % 3 == 1 ? (((head >> 4 | head << 4) ^ x ^ 0x55) + head) : ((~head ^ x) + 0x33) * 3 ^ head;
         if ((check & 0xffff) != expected) throw new Refused("damaged: check");
         at = 0;
+    }
+    private void unpack() throws Refused {
+        int size = int4(), packed = int4();
+        if (packed != data.length - 28 || size < 32 || size > 1 << 28) throw new Refused("sizes " + size + ", " + packed);
+        try { data = WolfConverter.lz4Block(Arrays.copyOfRange(data, 28, data.length), size); }
+        catch (Exception e) { throw new Refused("damaged: " + e.getMessage()); }
+    }
+    /** ChaCha20 from byte 20 on (byte 0 is the start of block 6). Bytes 0 and 5 of the header make the key and the nonce. */
+    private void chacha() {
+        int a = data[0] & 0xff, b = data[5] & 0xff;
+        byte[] made = new byte[64];
+        for (int i = 0; i < 64; i++) {
+            int x = (((i + b) * (a ^ 0xaa) ^ (a | 1) * i + b) + (a & b)) & 0xff;
+            x = x << i % 5 | x >> 8 - i % 5;
+            made[i] = (byte) (x ^ i * b + a);
+        }
+        java.nio.ByteBuffer from = java.nio.ByteBuffer.wrap(made).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int[] start = new int[16];
+        start[0] = 0x61707865; start[1] = 0x3320646e; start[2] = 0x79622d32; start[3] = 0x6b206574;
+        for (int i = 0; i < 8; i++) start[4 + i] = from.getInt(4 * i);
+        for (int i = 0; i < 3; i++) start[13 + i] = from.getInt(42 + 4 * i);
+        for (int block = 0; block * 64 < data.length; block++) {
+            start[12] = 6 + block;
+            int[] w = start.clone();
+            for (int round = 0; round < 10; round++) {
+                for (int i = 0; i < 4; i++) quarter(w, i, 4 + i, 8 + i, 12 + i);
+                for (int i = 0; i < 4; i++) quarter(w, i, 4 + (i + 1) % 4, 8 + (i + 2) % 4, 12 + (i + 3) % 4);
+            }
+            for (int i = 0; i < 64 && block * 64 + i < data.length; i++)
+                if (block * 64 + i >= 20) data[block * 64 + i] ^= (byte) (w[i / 4] + start[i / 4] >>> 8 * (i % 4));
+        }
+    }
+    private static void quarter(int[] w, int a, int b, int c, int d) {
+        w[a] += w[b]; w[d] = Integer.rotateLeft(w[d] ^ w[a], 16); w[c] += w[d]; w[b] = Integer.rotateLeft(w[b] ^ w[c], 12);
+        w[a] += w[b]; w[d] = Integer.rotateLeft(w[d] ^ w[a], 8); w[c] += w[d]; w[b] = Integer.rotateLeft(w[b] ^ w[c], 7);
     }
     /** The low bytes of the first 128 numbers of MT19937. */
     private static byte[] twister(int seed) {
@@ -274,7 +319,7 @@ public final class PcSave {
         if (number(1) != 0x19) throw new Refused("not a save");
         text(2);
         version = number(2);
-        if ((version < 0x9E || version > 0xA0) && version != 0x7D && version != 0x7F && version != 0x80 && version != 0x8C && version != 0x8E) throw new Refused("version " + Integer.toHexString(version), true);
+        if (version != 0x7D && (version < 0x7F || version > 0xA0)) throw new Refused("version " + Integer.toHexString(version), true);
         v3 = version > 0x80;
         JSONObject xy = version > 0x92 ? new JSONObject().put("numbered", arrays(false)).put("named", arrays(true)) : null; // names: their place in `texts`
 

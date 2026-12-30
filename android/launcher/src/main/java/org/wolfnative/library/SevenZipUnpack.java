@@ -31,13 +31,14 @@ final class SevenZipUnpack {
 
     /** A seekable read-only view of the picked file's descriptor. */
     private static final class ChannelIn implements IInStream {
-        final FileChannel ch;
-        ChannelIn(FileChannel ch) { this.ch = ch; }
+        final FileChannel ch; final long start;
+        /** start: where the archive begins in the file (after the program that opens it by itself). */
+        ChannelIn(FileChannel ch, long start) throws IOException { this.ch = ch; this.start = start; ch.position(start); }
         @Override public long seek(long offset, int origin) throws SevenZipException {
             try {
-                long base = origin == ISeekableStream.SEEK_CUR ? ch.position() : origin == ISeekableStream.SEEK_END ? ch.size() : 0;
-                ch.position(base + offset);
-                return ch.position();
+                long base = origin == ISeekableStream.SEEK_CUR ? ch.position() : origin == ISeekableStream.SEEK_END ? ch.size() : start;
+                ch.position(Math.max(start, base + offset));
+                return ch.position() - start;
             } catch (IOException e) { throw new SevenZipException("seek", e); }
         }
         @Override public int read(byte[] data) throws SevenZipException {
@@ -53,10 +54,11 @@ final class SevenZipUnpack {
      * Unpacks the entries {@code wanted} accepts into {@code root}; returns how many entries the archive has.
      * Throws SevenZipException when the file is not an archive 7-Zip reads (or is damaged or encrypted).
      */
-    static int unpack(Context c, Uri uri, File root, Predicate<String> wanted, IntConsumer percent) throws Exception {
+    static int unpack(Context c, Uri uri, File root, Predicate<String> wanted, IntConsumer percent) throws Exception { return unpack(c, uri, 0, root, wanted, percent); }
+    static int unpack(Context c, Uri uri, long start, File root, Predicate<String> wanted, IntConsumer percent) throws Exception {
         try (ParcelFileDescriptor pfd = c.getContentResolver().openFileDescriptor(uri, "r");
              FileInputStream fin = new FileInputStream(pfd.getFileDescriptor());
-             ChannelIn in = new ChannelIn(fin.getChannel());
+             ChannelIn in = new ChannelIn(fin.getChannel(), start);
              IInArchive arc = SevenZip.openInArchive(null, in)) {
             int n = arc.getNumberOfItems();
             List<Integer> picked = new ArrayList<>();

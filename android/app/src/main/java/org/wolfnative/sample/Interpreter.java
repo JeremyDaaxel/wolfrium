@@ -237,6 +237,7 @@ final class Interpreter {
     /** Slot (0-9) of each option shown: empty options are not shown (see case 102). */
     int[] choiceSlots = new int[0];
     private int choiceCancel = CHOICE_CANCEL;
+    int cancelRow() { return choiceCancel == CHOICE_CANCEL ? -2 : choiceCancel - 2; }
 
     Interpreter(Host host, String name, boolean background, JSONArray commands, Memory.Ctx ctx) {
         this.host = host; this.name = name; this.background = background;
@@ -1638,7 +1639,7 @@ final class Interpreter {
         if (!takeLast && ((flags & ~(stripCodes ? 0x43F13 : 0x3F13)) != 0 || source > 3))
             throw new Unsupported(122, "Variante de Set String no documentada en el manual 2.24: 0x" + Integer.toHexString(flags));
         int dest = (flags & 0x10) != 0 ? m.get(a.getInt(0), f.ctx) : a.getInt(0);
-        String left = m.getS(dest, f.ctx);
+        String left = op == 1 && source != 3 ? null : m.getS(dest, f.ctx); // += does not read it (Memory.append)
         // The other text of the operation: typed in, a variable, or a variable by reference.
         int rightAddress = source == 1 ? a.getInt(2) : source == 2 ? reference(a.getInt(2), f.ctx) : -1;
         if (source == 3) {
@@ -1685,7 +1686,7 @@ final class Interpreter {
         }
         switch (op) {
             case 0: m.setS(dest, right, f.ctx); break;
-            case 1: m.setS(dest, left + right, f.ctx); break;
+            case 1: m.append(dest, right, f.ctx); break;
             case 2: m.setS(dest, firstLine(right), f.ctx); break;
             case 3: case 4: {
                 String piece = op == 3 ? firstLine(right) : firstCharacter(right);

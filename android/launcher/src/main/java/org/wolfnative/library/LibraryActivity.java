@@ -57,7 +57,7 @@ public final class LibraryActivity extends Activity {
     private static final int PICK_COVER = 3;
     private static final int PICK_ZIP = 6;
     /** «Mis partidas»: where an exported copy goes (EXPORT_SAVE) and the game a picked copy goes into (IMPORT_SAVE). */
-    private static final int EXPORT_SAVE = 4, IMPORT_SAVE = 5;
+    private static final int EXPORT_SAVE = 4, IMPORT_SAVE = 5, IMPORT_SAVES = 7;
     private File saveFile, saveGame;
     private org.json.JSONObject saveInfo;
     /** The game whose picture is being picked (PICK_COVER). */
@@ -98,7 +98,8 @@ public final class LibraryActivity extends Activity {
         @Override public void done(File game, String name) {
             revealProgress(name, () -> {
                 showGames();
-                toast(getString(R.string.import_done, name));
+                int saves = GameImport.lastSaves;
+                toast(getString(R.string.import_done, name) + (saves == 0 ? "" : "\n" + org.wolfnative.sample.AppLanguage.format("Partidas importadas: %1$s", "Saves imported: %1$s", saves)));
             });
         }
         @Override public void failed(String message) {
@@ -173,6 +174,7 @@ public final class LibraryActivity extends Activity {
                 org.wolfnative.sample.WebSheet.choice("filter", "filter", tr("Filtro", "Filter"), null, display.getBoolean("smooth", false) ? "smooth" : "sharp",
                     tr("sharp|Nítido", "sharp|Sharp"), tr("smooth|Suavizado", "smooth|Smooth")),
                 org.wolfnative.sample.WebSheet.toggle("fps", "fps", tr("Mostrar FPS", "Show FPS"), tr("Fotogramas por segundo", "Frames per second"), display.getBoolean("fps", false)),
+                org.wolfnative.sample.WebSheet.toggle("unlock", "fast", tr("Desbloquear FPS", "Unlock FPS"), tr("Más fluido en pantallas de 90 o 120 Hz. Gasta más batería", "Smoother on 90 or 120 Hz screens. Uses more battery"), display.getBoolean("unlock", false)),
                 org.wolfnative.sample.WebSheet.toggle("vibrate", "vibrate", tr("Vibración", "Vibration"), tr("Al pulsar los botones", "On button press"), display.getBoolean("vibrate", false)),
                 org.wolfnative.sample.WebSheet.toggle("cheats", "code", tr("Trucos", "Cheats"), tr("Muestra el botón Cheats en el juego", "Shows the Cheats button in game"), display.getBoolean("cheats", false))),
             org.wolfnative.sample.WebSheet.section(null,
@@ -194,6 +196,7 @@ public final class LibraryActivity extends Activity {
                 case "scale": display.edit().putString("scale", value).apply(); return;
                 case "filter": display.edit().putBoolean("smooth", "smooth".equals(value)).apply(); return;
                 case "fps": display.edit().putBoolean("fps", a.optBoolean("value")).apply(); return;
+                case "unlock": display.edit().putBoolean("unlock", a.optBoolean("value")).apply(); return;
                 case "vibrate": display.edit().putBoolean("vibrate", a.optBoolean("value")).apply(); return;
                 case "cheats":
                     if (!a.optBoolean("value")) { display.edit().putBoolean("cheats", false).apply(); return; }
@@ -744,8 +747,16 @@ public final class LibraryActivity extends Activity {
             }, "ImportFonts").start();
             return;
         }
+        if (request == IMPORT_SAVES) {
+            if (result == RESULT_OK && data != null && data.getData() != null) importSaves(new GameImport.SafTree(getContentResolver(), data.getData()));
+            else saveTransfer(IMPORT_SAVE, null);
+            return;
+        }
         if (request == EXPORT_SAVE || request == IMPORT_SAVE) {
-            saveTransfer(request, result == RESULT_OK && data != null ? data.getData() : null);
+            android.content.ClipData many = request == IMPORT_SAVE && result == RESULT_OK && data != null ? data.getClipData() : null;
+            if (many != null && many.getItemCount() > 1) { importSaves(many); return; }
+            android.net.Uri one = result != RESULT_OK || data == null ? null : data.getData() != null || many == null ? data.getData() : many.getItemAt(0).getUri();
+            saveTransfer(request, one);
             return;
         }
         if (request == PICK_COVER) {
@@ -958,7 +969,9 @@ public final class LibraryActivity extends Activity {
         e.apply();
     }
 
-    private void selectEngine(File dir, org.json.JSONObject info) {
+    private void selectEngine(File dir, org.json.JSONObject info) { selectEngine(dir, info, null); }
+    /** marked: the saves that come already selected (back from "Delete"), or null. */
+    private void selectEngine(File dir, org.json.JSONObject info, java.util.Set<String> marked) {
         String title = info.optString("title", dir.getName());
         boolean kirikiri = Kirikiri.is(info);
         // The page shows the name the library shows (Game.dat's title can be a credit line, e.g. "Translated by ...").
@@ -969,7 +982,7 @@ public final class LibraryActivity extends Activity {
                     org.wolfnative.sample.WebSheet.item("retrom", "fast", "Retrom", tr("Web · Más lento, sin partidas", "Web · Slower, no saves")))
                 : org.wolfnative.sample.WebSheet.section(null,
                     org.wolfnative.sample.WebSheet.item("native", "play", tr("Jugar", "Play"), tr("Tus partidas", "Your saves"))),
-            kirikiri ? kirikiriSaves(dir) : savesSection(dir),
+            selectable(kirikiri ? kirikiriSaves(dir) : savesSection(dir), marked),
             org.wolfnative.sample.WebSheet.section(null,
                 org.wolfnative.sample.WebSheet.item("favorite", "star", getString(favorite(dir) ? R.string.favorite_remove : R.string.favorite_add), null),
                 org.wolfnative.sample.WebSheet.item("reimport", "refresh", tr("Reimportar", "Import again"), null),
@@ -990,6 +1003,7 @@ public final class LibraryActivity extends Activity {
             else if ("reimport".equals(id)) reconvert(dir, info, () -> toast(tr("Juego reimportado", "Game imported again")));
             else if (id.startsWith("save:")) saveMenu(dir, info, new File(new File(dir, "saves"), id.substring(5)));
             else if ("nosaves".equals(id)) selectEngine(dir, info);
+            else if ("deletesaves".equals(id)) deleteSaves(dir, info, texts(action.optJSONArray("ids")));
             else if ("exportsaves".equals(id)) {
                 saveGame = dir; saveInfo = info;
                 Intent out = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
@@ -998,8 +1012,14 @@ public final class LibraryActivity extends Activity {
             }
             else if ("importsave".equals(id)) {
                 saveGame = dir; saveInfo = info;
-                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !Kirikiri.is(info));
                 try { startActivityForResult(pick, IMPORT_SAVE); } catch (android.content.ActivityNotFoundException ex) { saveGame = null; }
+            }
+            else if ("importsaves".equals(id)) {
+                saveGame = dir; saveInfo = info;
+                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), IMPORT_SAVES); }
+                catch (android.content.ActivityNotFoundException ex) { saveGame = null; }
             }
             else if ("cover".equals(id)) {
                 coverFor = dir;
@@ -1053,8 +1073,10 @@ public final class LibraryActivity extends Activity {
         for (File f : saves(dir)) items.add(org.wolfnative.sample.WebSheet.item(saveId(dir, f), "save", saveLabel(f), saveDetail(f)));
         if (items.isEmpty()) items.add(org.wolfnative.sample.WebSheet.item("nosaves", "save", tr("Aún no hay partidas", "No saves yet"),
                 tr("Aparecen aquí cuando guardas en el juego", "They show up here when you save in the game")));
-        items.add(org.wolfnative.sample.WebSheet.item("importsave", "folder", tr("Importar partida", "Import a save"),
-                tr("Del PC (carpeta Save) o exportada desde Wolfrium", "From the PC (Save folder) or exported from Wolfrium")));
+        items.add(org.wolfnative.sample.WebSheet.item("importsave", "save", tr("Importar partida", "Import a save"),
+                tr("Del PC o exportada desde Wolfrium. Puedes elegir varias", "From the PC or exported from Wolfrium. You can pick several")));
+        items.add(org.wolfnative.sample.WebSheet.item("importsaves", "folder", tr("Importar carpeta de partidas", "Import a folder of saves"),
+                tr("Todas las de la carpeta Save del PC", "Every save in the PC's Save folder")));
         return org.wolfnative.sample.WebSheet.section(tr("Mis saves", "My saves"), items.toArray(new org.json.JSONObject[0]));
     }
 
@@ -1098,6 +1120,41 @@ public final class LibraryActivity extends Activity {
                     catch (Exception ex) { notice("error", getString(R.string.import_failed), ex.toString()); return; }
                     selectEngine(dir, info);
                 });
+        });
+    }
+
+    /** Holding a save selects it, as with the games of the library; then others, or all, are deleted together (screens.jsx Menu). */
+    private org.json.JSONObject selectable(org.json.JSONObject section, java.util.Set<String> marked) {
+        try {
+            section.put("select", new org.json.JSONObject().put("prefix", "save:").put("answer", "deletesaves")
+                    .put("count", tr("%1$d seleccionadas", "%1$d selected")).put("all", tr("Todas", "All"))
+                    .put("delete", getString(R.string.delete)).put("cancel", getString(R.string.cancel))
+                    .put("marked", new org.json.JSONArray(marked == null ? new java.util.ArrayList<String>() : marked)));
+        } catch (org.json.JSONException ignored) {}
+        return section;
+    }
+    private static java.util.Set<String> texts(org.json.JSONArray ids) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (int i = 0; ids != null && i < ids.length(); i++) out.add(ids.optString(i));
+        return out;
+    }
+
+    /** Deletes the selected saves after asking, with how many they are. Cancel returns to the page with them still selected. */
+    private void deleteSaves(File dir, org.json.JSONObject info, java.util.Set<String> marked) {
+        boolean kirikiri = Kirikiri.is(info);
+        java.util.Map<String, File> all = new java.util.LinkedHashMap<>();
+        for (File f : kirikiri ? KirikiriSaves.list(new File(dir, "saves")) : saves(dir)) all.put(saveId(dir, f), f);
+        marked.retainAll(all.keySet());
+        if (marked.isEmpty()) { selectEngine(dir, info); return; }
+        sheet.show(org.wolfnative.sample.WebSheet.notice("error", org.wolfnative.sample.AppLanguage.format("Partidas que se van a borrar: %1$d", "Saves to be deleted: %1$d", marked.size()),
+                tr("No se pueden recuperar, salvo que hayas exportado una copia.", "They cannot be recovered, unless you exported a copy."),
+                null, "cancel|" + getString(R.string.cancel) + "|ghost", "delete|" + getString(R.string.delete) + "|danger"), b -> {
+            if (!b.optBoolean("closed")) return;
+            if (!"delete".equals(b.optString("id"))) { selectEngine(dir, info, marked); return; }
+            int gone = 0;
+            for (String one : marked) { File f = all.get(one); if (kirikiri ? KirikiriSaves.delete(f) : f.delete()) gone++; }
+            toast(org.wolfnative.sample.AppLanguage.format("Partidas borradas: %1$d", "Saves deleted: %1$d", gone));
+            selectEngine(dir, info);
         });
     }
 
@@ -1170,17 +1227,108 @@ public final class LibraryActivity extends Activity {
                 selectEngine(dir, info);
                 return;
             }
-            byte[] bytes;
-            try (java.io.InputStream in = getContentResolver().openInputStream(uri); java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream()) {
-                byte[] b = new byte[65536];
-                for (int n; (n = in.read(b)) > 0; ) { buf.write(b, 0, n); if (buf.size() > 16 * 1024 * 1024) throw new java.io.IOException("too large"); }
-                bytes = buf.toByteArray();
-            }
+            byte[] bytes = saveBytes(uri);
             String name = pickedName(uri);
             new Thread(() -> readSave(dir, info, name, bytes)).start();
         } catch (Exception ex) {
             notice("error", getString(R.string.import_failed), ex.toString());
         }
+    }
+
+    private byte[] saveBytes(android.net.Uri uri) throws java.io.IOException {
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri); java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream()) {
+            byte[] b = new byte[65536];
+            for (int n; (n = in.read(b)) > 0; ) { buf.write(b, 0, n); if (buf.size() > 16 * 1024 * 1024) throw new java.io.IOException("too large"); }
+            return buf.toByteArray();
+        }
+    }
+
+    /** Several saves picked at once. */
+    private void importSaves(android.content.ClipData picked) {
+        importSaves(() -> {
+            java.util.Map<android.net.Uri, String> found = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < picked.getItemCount(); i++) found.put(picked.getItemAt(i).getUri(), pickedName(picked.getItemAt(i).getUri()));
+            return found;
+        });
+    }
+    /** Every save of a folder: the game's Save folder, or the game's own one with it inside. */
+    private void importSaves(GameImport.Tree tree) {
+        importSaves(() -> {
+            java.util.Map<android.net.Uri, String> found = new java.util.LinkedHashMap<>();
+            java.util.List<GameImport.Node> in = tree.children(tree.root());
+            for (int turn = 0; turn < 2 && found.isEmpty(); turn++) {
+                if (turn == 1) { GameImport.Node save = null; for (GameImport.Node n : in) if (n.dir && n.name.equalsIgnoreCase("Save")) save = n; if (save == null) break; in = tree.children(save); }
+                // "SaveData01 - copia.sav" is also SaveData01: the one with the exact name goes last, and stays.
+                for (int exact = 0; exact < 2; exact++) for (GameImport.Node n : in)
+                    if (!n.dir && n.name.toLowerCase(Locale.ROOT).endsWith(".sav") && saveName(n.name).equalsIgnoreCase(n.name) == (exact == 1)) found.put(tree.uri(n), n.name);
+            }
+            return found;
+        });
+    }
+    /** Each save is converted and kept in a file until all are read; one question covers what needs it. */
+    private void importSaves(java.util.concurrent.Callable<java.util.Map<android.net.Uri, String>> list) {
+        File dir = saveGame; org.json.JSONObject info = saveInfo;
+        saveGame = saveFile = null; saveInfo = null;
+        if (dir == null || info == null) return;
+        toast(tr("Importando partidas\u2026", "Importing saves\u2026"));
+        new Thread(() -> {
+            java.util.Map<File, File> ready = new java.util.LinkedHashMap<>(); // where it goes -> converted copy
+            File wait = new File(getCacheDir(), "saves-in"); org.wolfnative.sample.WolfImporter.delete(wait); wait.mkdirs();
+            int unread = 0, copies = 0; String other = null;
+            java.util.Map<android.net.Uri, String> picked = new java.util.LinkedHashMap<>();
+            try { picked = list.call(); } catch (Exception bad) { android.util.Log.w("Wolfrium", "Save folder: " + bad); }
+            boolean none = picked.isEmpty();
+            for (java.util.Map.Entry<android.net.Uri, String> one : picked.entrySet()) {
+                String name = one.getValue();
+                try {
+                    byte[] bytes = saveBytes(one.getKey());
+                    if (!ownSave(bytes)) {
+                        org.json.JSONObject snap = org.wolfnative.sample.PcSave.read(bytes);
+                        String title = snap.optString("title");
+                        if (!title.isEmpty() && !info.optString("title").isEmpty() && !title.equals(info.optString("title"))) other = title;
+                        bytes = snap.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    }
+                    File copy = new File(wait, String.valueOf(++copies));
+                    java.nio.file.Files.write(copy.toPath(), bytes);
+                    ready.put(saveTarget(dir, name), copy);
+                } catch (Exception | OutOfMemoryError bad) { unread++; android.util.Log.w("Wolfrium", "Save import: " + name + " " + bad); }
+            }
+            // Two names can be the same save ("SaveData01 (1).sav"): the last one stays.
+            int replaced = 0; for (File to : ready.keySet()) if (to.exists()) replaced++;
+            java.util.List<String> why = new java.util.ArrayList<>();
+            if (other != null) why.add(org.wolfnative.sample.AppLanguage.format("La partida dice ser de \u00ab%1$s\u00bb. Si es de otro juego, no funcionar\u00e1.", "The save says it is from \u201c%1$s\u201d. If that is another game, it will not work.", other));
+            if (replaced > 0) why.add(org.wolfnative.sample.AppLanguage.format("Partidas que ya tienes y se reemplazar\u00e1n: %1$s.", "Saves you already have that will be replaced: %1$s.", replaced));
+            if (none) why.add(tr("No hay partidas (.sav) en esa carpeta.", "There are no saves (.sav) in that folder."));
+            if (unread > 0) why.add(org.wolfnative.sample.AppLanguage.format("Archivos que no se pudieron leer: %1$s.", "Files that could not be read: %1$s.", unread));
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (ready.isEmpty()) { notice("error", tr("No se puede importar esta partida", "This save cannot be imported"), String.join("\n\n", why)); return; }
+                if (why.isEmpty()) { storeSaves(dir, info, ready); return; }
+                sheet.show(org.wolfnative.sample.WebSheet.notice("warning", org.wolfnative.sample.AppLanguage.format("\u00bfImportar estas partidas? (%1$s)", "Import these saves? (%1$s)", ready.size()), String.join("\n\n", why),
+                    null, "cancel|" + getString(R.string.cancel) + "|ghost", "import|" + tr("Importar", "Import") + "|primary"), b -> {
+                        if (!b.optBoolean("closed")) return;
+                        if ("import".equals(b.optString("id"))) storeSaves(dir, info, ready); else selectEngine(dir, info);
+                    });
+            });
+        }, "ImportSaves").start();
+    }
+    private void storeSaves(File dir, org.json.JSONObject info, java.util.Map<File, File> ready) {
+        try {
+            for (java.util.Map.Entry<File, File> e : ready.entrySet()) org.wolfnative.sample.SafeFile.write(e.getKey(), java.nio.file.Files.readAllBytes(e.getValue().toPath()));
+            toast(org.wolfnative.sample.AppLanguage.format("Partidas importadas: %1$s", "Saves imported: %1$s", ready.size()));
+        } catch (Exception ex) { notice("error", getString(R.string.import_failed), ex.toString()); return; }
+        selectEngine(dir, info);
+    }
+    /** A save written by Wolfrium. */
+    private static boolean ownSave(byte[] b) {
+        try { org.json.JSONObject o = new org.json.JSONObject(new String(b, java.nio.charset.StandardCharsets.UTF_8)); return o.has("numbers") && o.has("strings"); }
+        catch (org.json.JSONException notJson) { return false; }
+    }
+    /** The file a picked save goes to: the one the game already has with that name, whatever its case, or a new one. */
+    private static File saveTarget(File dir, String name) {
+        String base = saveName(name);
+        for (File f : saves(dir)) if (f.getName().equalsIgnoreCase(base)) return f;
+        return new File(new File(new File(dir, "saves"), "Save"), base);
     }
 
     /** A copy exported from Wolfrium is kept as it is; a save of the PC player is converted (PcSave). Not on the UI thread. */
@@ -1235,11 +1383,7 @@ public final class LibraryActivity extends Activity {
 
     /** Puts an imported save beside the game's other ones, asking before it replaces one. */
     private void storeSave(File dir, org.json.JSONObject info, String name, byte[] bytes) {
-        String base = saveName(name);
-        File target = null;
-        for (File f : saves(dir)) if (f.getName().equalsIgnoreCase(base)) target = f;
-        if (target == null) target = new File(new File(new File(dir, "saves"), "Save"), base);
-        File to = target;
+        File to = saveTarget(dir, name);
         Runnable write = () -> {
             try {
                 org.wolfnative.sample.SafeFile.write(to, bytes);

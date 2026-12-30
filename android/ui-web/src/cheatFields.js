@@ -18,8 +18,13 @@ const aliases = new Map([
 
 const ENGLISH = { 'Dinero': 'Money', 'Vida': 'HP', 'Vida máxima': 'Max HP', 'Magia': 'MP', 'Magia máxima': 'Max MP', 'Nivel': 'Level', 'Experiencia': 'Experience', 'Ataque': 'Attack', 'Defensa': 'Defense', 'Agilidad': 'Agility', 'Cantidad': 'Amount', 'Capítulo': 'Chapter' };
 
-// The label in the app's language; the Spanish one stays the key.
+// The label in the app's language; the Spanish one stays the key. A game repeats a few names thousands of times.
+let hints = new Map();
 function hint(name) {
+  if (!hints.has(name)) hints.set(name, findHint(name));
+  return hints.get(name);
+}
+function findHint(name) {
   const label = aliases.get(name.toLowerCase().replace(/^[▶▼○■・\s]+|[：:].*$/gu, '').trim());
   return label && t(label, ENGLISH[label]);
 }
@@ -39,30 +44,31 @@ function variablePath(key) {
 
 export function cheatFields(spec) {
   const items = [];
+  hints = new Map(); // the language may have changed
+  const money = t('Dinero', 'Money'), number = t('N.º ', 'No. '), rowWord = t('Fila ', 'Row ');
   const add = (id, name, path, raw, value, group, priority) => {
     const label = hint(name);
     const title = label ? label + ' · ' + name : name || raw;
     const detail = path + (name ? ' · ' + raw : '');
     items.push({ id, title, detail, value, group, identified: !!label,
-      rank: (label ? label === t('Dinero', 'Money') ? 0 : 5 : name ? 16 : 24) + priority + (value === 0 ? 1 : 0),
-      search: (title + ' ' + detail + ' ' + id.slice(1)).toLowerCase() });
+      rank: (label ? label === money ? 0 : 5 : name ? 16 : 24) + priority + (value === 0 ? 1 : 0) });
   };
   for (const [key, name, value] of spec.variables ?? []) {
     const path = variablePath(key);
-    add('n' + key, clean(name), t('N.º ', 'No. ') + key, path, value, 'vars', path.startsWith('V') ? 0 : 8);
+    add('n' + key, clean(name), number + key, path, value, 'vars', path.startsWith('V') ? 0 : 8);
   }
   for (const table of spec.tables ?? []) {
     const name = clean(table.name) || t('Tabla ', 'Table ') + table.id;
     const fields = table.fields.map(clean);
     for (const [r, rowName, row] of table.rows) {
       const rowLabel = clean(rowName);
-      const path = name + ' · ' + (rowLabel || t('Fila ', 'Row ') + r);
+      const path = name + ' · ' + (rowLabel || rowWord + r);
       row.forEach((value, f) => {
         if (!Number.isInteger(value)) return;
         const key = table.id + ':' + r + ':' + f;
         const field = fields[f] || '';
         const useRow = rowLabel && (!field || ['数','数値','value'].includes(field));
-        add('d' + key, useRow ? rowLabel : field, useRow ? name + ' · ' + (field || t('Fila ', 'Row ') + r) : path,
+        add('d' + key, useRow ? rowLabel : field, useRow ? name + ' · ' + (field || rowWord + r) : path,
             'DB[' + key + ']', value, 'db', r === 0 ? 0 : 2);
       });
     }
@@ -76,6 +82,7 @@ export function filterFields(items, query, group) {
   return items.filter(it => {
     if (group === 'known' ? !it.identified : group !== 'all' && group !== it.group) return false;
     if (numeric) return it.value === Number(search) || it.id === 'n' + search;
-    return !search || it.search.includes(search);
+    // Written on the first search: opening the list does not need it.
+    return !search || (it.search ??= (it.title + ' ' + it.detail + ' ' + it.id.slice(1)).toLowerCase()).includes(search);
   });
 }

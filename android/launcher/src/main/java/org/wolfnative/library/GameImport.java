@@ -164,7 +164,7 @@ final class GameImport {
             link = false; // what it is unpacked into goes away: always copied
             File dir = new File(gamesDir(app), ".importing-zip-" + System.currentTimeMillis());
             synchronized (GameImport.class) { unpacked = dir; }
-            String base = fileName == null ? "Game" : fileName.replaceFirst("(?i)\\.(zip|rar|7z)$", "").replace('/', '_');
+            String base = fileName == null ? "Game" : fileName.replaceFirst("(?i)\\.(zip|rar|7z|exe)$", "").replace('/', '_');
             if (base.isEmpty() || base.startsWith(".")) base = "Game";
             File root = new File(dir, base);
             try {
@@ -194,6 +194,7 @@ final class GameImport {
     private static int unpack(Context app, Uri zip, String fileName, File clean, File root, java.util.function.Predicate<String> wanted) throws Exception {
         int entries = 0;
         String lower = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".exe")) return unpackExe(app, zip, fileName, root, wanted);
         if (!lower.endsWith(".rar") && !lower.endsWith(".7z")) {
             try { entries = unzip(app, zip, root, wanted, java.nio.charset.StandardCharsets.UTF_8); }
             catch (IllegalArgumentException badName) {
@@ -212,6 +213,56 @@ final class GameImport {
             }
         }
         return entries;
+    }
+
+    /** A game in one .exe (SingleExe). Returns 0 when it is just a program. */
+    private static int unpackExe(Context app, Uri uri, String fileName, File root, java.util.function.Predicate<String> wanted) throws Exception {
+        java.util.function.IntConsumer percent = p -> post(app.getString(R.string.import_unzip, p));
+        long archive, size;
+        try (android.os.ParcelFileDescriptor pfd = app.getContentResolver().openFileDescriptor(uri, "r");
+             java.io.FileInputStream in = new java.io.FileInputStream(pfd.getFileDescriptor());
+             java.nio.channels.FileChannel ch = in.getChannel()) {
+            size = ch.size();
+            SingleExe.Box box = SingleExe.box(ch);
+            if (box != null) {
+                long needed = 0;
+                for (SingleExe.Entry e : box.files) if (wanted.test(e.path)) needed += e.size;
+                gamesDir(app).mkdirs();
+                if (gamesDir(app).getUsableSpace() < needed) throw new UserError(app.getString(R.string.import_no_space, (int) (needed >> 20)));
+                return SingleExe.unpack(ch, box, root, fileName, wanted, percent);
+            }
+            archive = SingleExe.archive(ch);
+        }
+        if (archive >= 0) try { return SevenZipUnpack.unpack(app, uri, archive, root, wanted, percent); }
+        catch (net.sf.sevenzipjbinding.SevenZipException | UnsatisfiedLinkError notArchive) {
+            org.wolfnative.sample.ErrorLog.add("Descomprimir", fileName + "\n" + notArchive, notArchive);
+        }
+        // A Kirikiri game with its archive inside the program: played as it is.
+        try (InputStream in = app.getContentResolver().openInputStream(uri)) { if (in == null || org.wolfrium.kirikiri.ReglaXp3.inicio(in) <= 0) return 0; }
+        catch (java.io.IOException unreadable) { return 0; }
+        if (gamesDir(app).getUsableSpace() < size) throw new UserError(app.getString(R.string.import_no_space, (int) (size >> 20)));
+        File exe = org.wolfnative.sample.WolfImporter.resolve(root, fileName);
+        exe.getParentFile().mkdirs();
+        try (InputStream in = app.getContentResolver().openInputStream(uri)) { java.nio.file.Files.copy(in, exe.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+        return 1;
+    }
+
+    /**
+     * No game in the folder: it may hold one in a single .exe, which is unpacked beside the library while it is imported.
+     * Returns the folder it was unpacked into, or null.
+     */
+    private static File boxes(Context c, Tree t, Node folder, int depth, File into) throws Exception {
+        List<Node> kids = t.children(folder);
+        for (Node k : kids) {
+            if (k.dir || k.size < 1 << 20 || !k.name.toLowerCase(Locale.ROOT).endsWith(".exe")) continue;
+            File root = new File(into, folder.name.isEmpty() || folder.name.startsWith(".") ? "Game" : folder.name.replace('/', '_'));
+            if (unpackExe(c, t.uri(k), k.name, root, GameImport::wanted) == 0) continue;
+            if (Kirikiri.inside(root, 0)) unpackExe(c, t.uri(k), k.name, root, p -> !p.toLowerCase(Locale.ROOT).endsWith(".xp3") && Kirikiri.keeps(p));
+            if (wolf(root, 0) || Kirikiri.inside(root, 0)) return root;
+            org.wolfnative.sample.WolfImporter.delete(root);
+        }
+        if (depth < 2) for (Node k : kids) if (k.dir) { File root = boxes(c, t, k, depth + 1, into); if (root != null) return root; }
+        return null;
     }
 
     private static void cleanUnpacked() {
@@ -233,6 +284,7 @@ final class GameImport {
     static boolean wanted(String path) {
         String p = path.toLowerCase(Locale.ROOT);
         if (ReleaseHistory.wanted(p.substring(p.lastIndexOf('/')+1))) return true;
+        if (p.endsWith(".sav") && (p.startsWith("save/") || p.contains("/save/"))) return true;
         if (p.startsWith("data/") || p.contains("/data/") || p.equals("data.wolf") || p.endsWith("/data.wolf")) return true;
         if (p.endsWith(".wolfx")) p = p.substring(0, p.length() - 6);
         if (p.endsWith(".xp3")) return true; // Kirikiri; the rest of such a game comes in a second pass (startArchive)
@@ -295,6 +347,7 @@ final class GameImport {
         Node root() throws Exception;
         List<Node> children(Node dir) throws Exception;
         InputStream open(Node file) throws Exception;
+        default Uri uri(Node file) { return Uri.fromFile(new File(file.id)); }
     }
 
     static final class SafTree implements Tree {
@@ -319,6 +372,7 @@ final class GameImport {
             }
             return out;
         }
+        public Uri uri(Node file) { return DocumentsContract.buildDocumentUriUsingTree(tree, file.id); }
         public InputStream open(Node file) throws Exception {
             InputStream in = cr.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, file.id));
             if (in == null) throw new java.io.FileNotFoundException(file.name);
@@ -423,9 +477,21 @@ final class GameImport {
         try {
             post(c.getString(R.string.import_scan));
             Node picked = t.root();
-            List<Object[]> games = new ArrayList<>();
+            List<Object[]> games = new ArrayList<>(); // of t, which a game in one .exe changes
             locate(t, picked, 0, games);
-            if (games.isEmpty()) throw new UserError(c.getString(R.string.import_no_game));
+            if (games.isEmpty()) {
+                File into;
+                synchronized (GameImport.class) {
+                    if (unpacked == null) unpacked = new File(gamesDir(c), ".importing-zip-" + System.currentTimeMillis());
+                    into = new File(unpacked, ".exe");
+                }
+                File root = boxes(c, t, picked, 0, into);
+                if (root == null) throw new UserError(c.getString(R.string.import_no_game));
+                link = false; // what it is unpacked into goes away: always copied
+                t = new FileTree(root); picked = t.root();
+                locate(t, picked, 0, games);
+                if (games.isEmpty()) throw new UserError(c.getString(R.string.import_no_game));
+            }
             if (games.size() == 1) {
                 String name = importOne(c, t, picked, games.get(0));
                 File game = lastImported;
@@ -441,7 +507,8 @@ final class GameImport {
                 names.add(name);
                 if (have.contains(name.toLowerCase(Locale.ROOT)) || g[0] != null && have.contains(((Node) g[0]).id)) again.add(name); else fresh.add(g);
             }
-            finish(l -> l.found(names, again, too -> startMany(c, t, picked, too ? games : fresh)));
+            Tree all = t; Node top = picked;
+            finish(l -> l.found(names, again, too -> startMany(c, all, top, too ? games : fresh)));
         } catch (Throwable e) {
             String message = e instanceof UserError ? e.getMessage() : e.getClass().getSimpleName() + ": " + e.getMessage();
             android.util.Log.e("Wolfrium", "Import", e);
@@ -486,6 +553,41 @@ final class GameImport {
     }
 
     private static File lastImported;
+    /** Saves that came with the last imported game. */
+    static volatile int lastSaves;
+
+    /**
+     * The player's own saves, in the game's Save folder: Game.exe finds them there, so they come with the game (unlocked
+     * galleries included). Returns how many. One that cannot be read is noted and does not stop the import.
+     */
+    private static int saves(Tree t, List<Node> kids, File work, String game) {
+        Node folder = named(kids, "Save", true);
+        if (folder == null) return 0;
+        int done = 0, bad = 0; Throwable why = null;
+        List<Node> list;
+        try { list = t.children(folder); } catch (Exception unreadable) { list = new ArrayList<>(); bad++; why = unreadable; }
+        for (Node n : list) {
+            if (n.dir || !n.name.toLowerCase(Locale.ROOT).endsWith(".sav")) continue;
+            try (InputStream in = t.open(n)) {
+                org.wolfnative.sample.SafeFile.write(org.wolfnative.sample.WolfImporter.resolve(work, "saves/Save/" + n.name), save(in).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                done++;
+            } catch (Exception | OutOfMemoryError unreadable) { bad++; why = unreadable; }
+        }
+        if (bad > 0) org.wolfnative.sample.ErrorLog.add("Importar partida", game + " \u00b7 " + bad + " sin leer, " + done + " importadas\n" + why, null);
+        return done;
+    }
+
+    /** A save as Wolfrium keeps it: its own as it is, one of the PC player converted. */
+    static JSONObject save(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[65536];
+        for (int n; (n = in.read(b)) > 0; ) { all.write(b, 0, n); if (all.size() > 16 * 1024 * 1024) throw new java.io.IOException("too large"); }
+        try {
+            JSONObject own = new JSONObject(new String(all.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+            if (own.has("numbers") && own.has("strings")) return own;
+        } catch (org.json.JSONException notOwn) { /* the PC player's */ }
+        return org.wolfnative.sample.PcSave.read(all.toByteArray());
+    }
 
     /** Copies and converts one game found in the picked folder; returns its name ({@link #lastImported} is its folder). */
     private static String importOne(Context c, Tree t, Node picked, Object[] found) throws Exception {
@@ -594,10 +696,12 @@ final class GameImport {
                     if (version != 0) break;
                 }
             }
+            int saves = gameFolder == null ? 0 : saves(t, kids, work, name);
             java.nio.file.Files.write(new File(work, "wolfrium.json").toPath(), info.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             File target = org.wolfnative.sample.WolfImporter.newGameDir(games, name);
             if (!work.renameTo(target)) throw new java.io.IOException("No se pudo mover el juego importado");
             lastImported = target;
+            lastSaves = saves;
             return name;
         } catch (Throwable e) {
             if (work != null) org.wolfnative.sample.WolfImporter.delete(work);
@@ -685,6 +789,7 @@ final class GameImport {
             File target = org.wolfnative.sample.WolfImporter.newGameDir(games, folder.name);
             if (!work.renameTo(target)) throw new java.io.IOException("No se pudo mover el juego importado");
             lastImported = target;
+            lastSaves = 0;
             return folder.name;
         } catch (Throwable e) {
             org.wolfnative.sample.WolfImporter.delete(work);

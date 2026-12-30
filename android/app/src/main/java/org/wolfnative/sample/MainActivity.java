@@ -73,6 +73,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         public int pictureCameraX() { return drawCameraX(); }
         public int pictureCameraY() { return drawCameraY(); }
         public Bitmap bitmap(String name) { return MainActivity.this.bitmap(name); }
+        public Movie movie(String name) { return movies.open(name); }
         public void approximate(int code, String reason) { MainActivity.this.approximate(code, reason); }
         public WolfText.Env text() { return textEnv; }
         public Paint textPaint() { return ui.paint; }
@@ -92,6 +93,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         public int screenWidth() { return SW; }
         public int screenHeight() { return SH; }
     });
+    final Movies movies = new Movies(this);
     final LinkedHashMap<String, Integer> issues = new LinkedHashMap<>();
     long frameCount;
     final ScreenTone screenTone = new ScreenTone();
@@ -179,6 +181,9 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         long movedAt, nextRoute, turn; // turn: how many times it has been updated; its route waits count them
         /** Position in movement units (MoveUnits); idle: frames standing since the last step. */
         int ux, uy, idle;
+        /** Where the turn before painted it, in pixels, and that turn: for "Unlock FPS" (Between). */
+        float wasX, wasY;
+        long wasAt = Long.MIN_VALUE;
         boolean routeStopped, erased, startRequested;
         /** Direction of the last step (2.22 +0x118) and the slide flag of routes 17/18 with 8 directions (+0xbb). */
         int lastMove; boolean slide;
@@ -252,10 +257,11 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         public void doFrame(long frameTimeNanos) {
         if (paused || destroyed || game == null) return;
         // Nothing moves behind the options and the cheat editor: no more frames are asked for until they close (hold).
-        if (held) { clock.reset(); speedLog.reset(); fpsSince = 0; return; }
+        if (held) { clock.reset(); speedLog.reset(); fpsSince = 0; movies.pause(); return; }
         long now = SystemClock.uptimeMillis();
         if (now < haltUntil) { clock.reset(); speedLog.reset(); android.view.Choreographer.getInstance().postFrameCallback(this); return; }
         animationClock = now;
+        movies.tick(frameTimeNanos, speed);
         int frames = clock.advance(frameTimeNanos, speed);
         long beforeLogic = System.nanoTime();
         game.knownMap = 0;
@@ -264,6 +270,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             // thread busy for seconds and Android closed the app ("not responding"). The game slows down instead.
             if (i > 0 && System.nanoTime() - beforeLogic > 50_000_000L) break;
             if (i + 1 < frames) pics.skipTextPass(frameCount + FrameStep.step);
+            if (between) remember();
             logicFrame();
             commands += frameCommands;
         }
@@ -274,9 +281,71 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         // At 90/120 Hz some display callbacks have no new 60 Hz game state.
         // Touch and resize can still invalidate the view independently.
         // A frame that would look like the one on screen is not painted (battery): see GameView.unchanged.
-        if (frames > 0) { game.present(); speedLog.frame(now, mapId); if (fpsView != null) countFps(now); }
+        if (frames > 0) speedLog.frame(now, mapId);
+        if (between) {
+            if (frames > 0) stirred = stirred();
+            game.behind = stirred ? clock.behind() : 0;
+            if (stirred) game.invalidate(); else if (frames > 0) game.present();
+        } else if (frames > 0) game.present();
+        if ((frames > 0 || between) && fpsView != null) countFps(now);
+        if (now - screenRateAt >= 1000) { screenRateAt = now; between = unlocked && fasterScreen(); if (!between) game.behind = 0; }
         if (!paused && !destroyed) android.view.Choreographer.getInstance().postFrameCallback(this);
     }};
+
+    // ---- "Unlock FPS" (options): see Between
+    private boolean unlocked, between, stirred;
+    private long screenRateAt;
+    private int wasMap = -1;
+    private float camWasX, camWasY;
+
+    /** Reads the setting and asks the screen for its fastest mode, or leaves that to Android again. */
+    void unlockFps() {
+        unlocked = display.getBoolean("unlock", false);
+        between = false; screenRateAt = 0;
+        if (game != null) game.behind = 0;
+        if (Build.VERSION.SDK_INT < 23) return;
+        android.view.Display screen = getWindowManager().getDefaultDisplay();
+        android.view.Display.Mode now = screen.getMode(), best = now;
+        for (android.view.Display.Mode m : screen.getSupportedModes())
+            if (m.getPhysicalWidth() == now.getPhysicalWidth() && m.getPhysicalHeight() == now.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate()) best = m;
+        android.view.WindowManager.LayoutParams window = getWindow().getAttributes();
+        int wanted = unlocked ? best.getModeId() : 0;
+        if (window.preferredDisplayModeId == wanted) return;
+        window.preferredDisplayModeId = wanted;
+        getWindow().setAttributes(window);
+    }
+    /** Whether the screen shows more frames than the game has turns, at the speed in use. */
+    private boolean fasterScreen() { return getWindowManager().getDefaultDisplay().getRefreshRate() > FrameStep.rate * speed * 1.1f; }
+
+    /** Before a turn: where the camera, the characters and the pictures are. */
+    void remember() {
+        if (map == null) return;
+        wasMap = mapId; camWasX = drawCameraX(); camWasY = drawCameraY();
+        rememberActor(hero);
+        for (Actor a : party) rememberActor(a);
+        for (Actor a : actors.values()) rememberActor(a);
+        pics.remember(frameCount);
+    }
+    private void rememberActor(Actor a) { if (a != null) { a.wasX = SpriteLayout.snap(tileX(a) * TS); a.wasY = SpriteLayout.snap(tileY(a) * TS); a.wasAt = frameCount; } }
+    private static float around(float d, boolean loop, float size) { return loop ? d - size * Math.round(d / size) : d; }
+    int actorBack(Actor a, boolean wide, float behind) {
+        if (behind <= 0 || wasMap != mapId || a.wasAt != frameCount - FrameStep.step) return 0;
+        float now = SpriteLayout.snap((wide ? tileX(a) : tileY(a)) * TS);
+        return Between.pixels(around(now - (wide ? a.wasX : a.wasY), wide ? loopX : loopY, (wide ? mapW : mapH) * TS), 0, behind, TS);
+    }
+    int cameraBack(boolean wide, float behind) {
+        if (behind <= 0 || wasMap != mapId) return 0;
+        return Between.pixels(around(wide ? drawCameraX() - camWasX : drawCameraY() - camWasY, wide ? loopX : loopY, (wide ? mapW : mapH) * TS), 0, behind, TS);
+    }
+    /** Whether something is on its way since the turn before. */
+    boolean stirred() {
+        if (map == null || transition.frozen && !transition.running) return false;
+        if (cameraBack(true, 1) != 0 || cameraBack(false, 1) != 0 || moved(hero)) return true;
+        for (Actor a : party) if (moved(a)) return true;
+        for (Actor a : actors.values()) if (moved(a)) return true;
+        return pics.stirred(frameCount);
+    }
+    private boolean moved(Actor a) { return a != null && (actorBack(a, true, 1) != 0 || actorBack(a, false, 1) != 0); }
 
     /** "Show FPS" (options): new game frames that reached the screen's loop in the last second; 60 is a smooth game at any speed. */
     private android.widget.FrameLayout stage; private android.widget.TextView fpsView;
@@ -482,7 +551,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             try { pad.setTypeface(Typeface.createFromAsset(getAssets(), "wolfrium/Inter-SemiBold.ttf")); } catch (RuntimeException ignored) {} // Wolfrium's font (the game's own text keeps its fonts)
             stage = new android.widget.FrameLayout(this);
             stage.addView(game, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            setContentView(stage); showFps();
+            setContentView(stage); showFps(); unlockFps();
             sheet = new WebSheet(this, stage);
             sheet.setOnHide(this::immersive);
             immersive();
@@ -624,7 +693,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
     }
 
     Bitmap bitmap(String name) {
-        if (name == null || name.isEmpty() || missingImages.contains(name)) return null;
+        if (name == null || name.isEmpty() || missingImages.contains(name) || MovieClock.isMovie(name)) return null;
         ImageTags tags = name.startsWith("<") ? ImageTags.parse(name) : null;
         if (tags != null && ImageTags.arrays(tags.image)) return tags.make(memory); // the picture keeps it
         if (tags == null && name.startsWith("<")) return null;
@@ -1007,13 +1076,15 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             | (heldY > 0 ? Input.DOWN : 0) | (heldX < 0 ? Input.LEFT : 0) | (heldX > 0 ? Input.RIGHT : 0) | (heldY < 0 ? Input.UP : 0);
         // Holding Confirm fast-forwards: after ~0.4 s it also holds the Sub-Key, which base systems use as message
         // skip (manual, System Strings 26/27; Yukino's Pmessage reads Sub = 12), and advances Show Message itself.
-        okHeldFrames = ((input.held | input.keyBits(false)) & Input.OK) != 0 ? okHeldFrames + 1 : 0;
+        boolean text = message != null || main != null && pics.showsText();
+        boolean finger = fingerSkips(text);
+        okHeldFrames = finger ? Math.max(24, okHeldFrames + 1) : ((input.held | input.keyBits(false)) & Input.OK) != 0 ? okHeldFrames + 1 : 0;
         // Sub pulses (2 frames on, 2 off) instead of being held: base systems ignore a key already down before the text
         // appeared (Yukino CE183 "文章表示前から入力してたら受け付けない"), so each message needs a fresh press.
         // Confirm reads as released meanwhile: message routines wait for its release before the next text (Yukino
         // Pmessage lines 86-108), and choices made with Confirm are not picked by accident.
         // Only while a scene shows text: games that charge or run with Confirm held outside of one read it as it is.
-        if (okHeldFrames >= 24 && (message != null || main != null && pics.showsText())) { input.held &= ~Input.OK; if ((okHeldFrames / 2) % 2 == 0) input.held |= Input.SUB; }
+        if (okHeldFrames >= 24 && text) { input.held &= ~Input.OK; if ((okHeldFrames / 2) % 2 == 0) input.held |= Input.SUB; }
         input.frame(FrameStep.turns(frameCount));
         if ((input.now & ~input.before & Input.OK) != 0) pics.confirmText(frameCount);
         if (message != null && okHeldFrames >= 24 && okHeldFrames % 3 == 0) advanceMessage();
@@ -1093,7 +1164,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             // Sys14 = 0 takes away the window's frame; the options and the cursor stay (2.22 FUN_004c3fa0).
             choiceFramed = memory.get(9000014, eventCtx(-1)) != 0;
             choiceDelay = joined ? Math.max(0, memory.get(9000010, eventCtx(-1))) : 4; // 2.22 FUN_004c3d20
-            if (choiceItems.length == 0) choose(-1); // every option was empty
+            if (choiceItems.length == 0) { if (choiceOwner != null) choiceCursor = choiceOwner.cancelRow(); choose(-1); } // every option was empty (2.22 FUN_004c3d20)
             return;
         }
         if (choiceDelay > 0) { choiceDelay--; return; }
@@ -1103,7 +1174,9 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         int[] slots = choiceOwner == null ? null : choiceOwner.choiceSlots;
         switch (press) {
             case PRESS_OK: choose(row); break;
-            case PRESS_CANCEL: if (choiceCancel) choose(-1); break;
+            // The cursor goes to what Cancel does: -2 with its own branch, else the option it picks (2.22 FUN_00450200,
+            // DAT_00a1403c). It stays there until the next choice shows, 5 frames when it comes at once.
+            case PRESS_CANCEL: if (choiceCancel) { if (choiceOwner != null) row = choiceOwner.cancelRow(); slots = null; choose(-1); } break;
             case PRESS_TAP: if (windowRow >= 0 && windowRow < choiceItems.length) choose(row = windowRow); break;
             // 2.22 FUN_004c35c0: row 98/99 (+2 = 100/101) with the same sound as Cancel (DAT_00a18a60).
             case PRESS_LEFT: if ((keys & 0x100) != 0) { systemSound(2); chooseSpecial(Interpreter.CHOICE_LEFT_KEY); row = 98; } break;
@@ -1490,7 +1563,11 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         try {
             r.setDataSource(cached(path.substring(5)).getAbsolutePath());
             ms = Integer.parseInt(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
-        } catch (Exception e) { Log.w(TAG, "Duración de " + path, e); }
+        } catch (Exception e) {
+            MovieFile film = null;
+            if (MovieClock.isMovie(path)) try { film = MovieFile.open(cached(path.substring(5))); } catch (IOException ignored) {}
+            if (film != null) { ms = film.length; film.close(); } else Log.w(TAG, "Duración de " + path, e);
+        }
         finally { try { r.release(); } catch (Exception ignored) {} }
         soundLengths.put(path, ms);
         return ms;
@@ -3270,7 +3347,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             if (chips.blocked(x, y, precise, heroSquare)) return 1;
             if (item == 3) {
                 int tx = precise ? x >> 1 : x, ty = precise ? y >> 1 : y;
-                for (Actor a : actors.values()) if (solid(a) && a.x >> 1 == tx && a.y >> 1 == ty) return 1;
+                for (Actor a : actors.values()) if (a.x >> 1 == tx && a.y >> 1 == ty && solid(a)) return 1;
             }
             return 0;
         }
@@ -4072,15 +4149,33 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
     @Override public void menu() { cancel(); }
 
     @Override public void drag(float x, float y) {
+        if (Math.hypot(x - fingerX, y - fingerY) > 16 * getResources().getDisplayMetrics().density) { fingerX = x; fingerY = y; fingerSince = -1; }
         float[] p = game.toGame(x, y);
         if (p != null) { input.mouseX = Math.round(p[0]); input.mouseY = Math.round(p[1]); }
     }
-    @Override public void release() { input.mouseHeld = false; }
+    @Override public void release() { input.mouseHeld = false; fingerDown = fingerSkip = false; }
+
+    /** A finger kept still on the game for 2 s while a text shows fast-forwards like A held, until it is lifted (the same
+     *  gesture as in Kirikiri's games). The 2 s begin with the text: walking or dragging with the finger skips nothing. */
+    static final int FINGER_SKIP_MS = 2000;
+    private boolean fingerDown, fingerSkip;
+    private float fingerX, fingerY;
+    private long fingerSince = -1;
+    private boolean fingerSkips(boolean text) {
+        if (!fingerDown || fingerSkip) return fingerSkip;
+        if (!text) { fingerSince = -1; return false; }
+        long now = SystemClock.uptimeMillis();
+        if (fingerSince < 0) fingerSince = now;
+        if (now - fingerSince < FINGER_SKIP_MS) return false;
+        input.mouseHeld = false; // events read the mouse as released, as they read Confirm
+        return fingerSkip = true;
+    }
 
     @Override public void tap(float x, float y) {
         float[] p = game.toGame(x, y);
         if (p == null) return;
         input.mouseX = Math.round(p[0]); input.mouseY = Math.round(p[1]); input.mouseLatched = true; input.mouseSeen = true; input.mouseHeld = true;
+        fingerDown = true; fingerSkip = false; fingerSince = -1; fingerX = x; fingerY = y;
         if (choiceItems != null) {
             RectF r = choiceRect();
             int i = -1; for (int k = 0; k < choiceItems.length; k++) if (p[1] >= r.top + choiceTextTop() + choiceRow(k)) i = k;
@@ -5068,6 +5163,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
      */
     private void hold(boolean on) {
         uiBlocked = held = on;
+        if (on) movies.pause();
         if (game != null) game.setLayerType(on ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE, null);
         if (on || paused || destroyed || game == null || manualFrames) return;
         clock.reset();
@@ -5080,13 +5176,30 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         if (uiBlocked || sheet == null) return;
         hold(true);
         heldX = heldY = 0; input.releaseKeys();
-        // Reading the saves and writing the list can take a while. Nothing changes the memory while the game is held.
+        // A big game has tens of thousands of values: the panel opens at once and its list comes when it is written.
+        // Nothing changes the memory while the game is held, so it stays held until the list is read, even if the panel closes.
+        SaveEditor[] ready = {null}; boolean[] left = {false};
+        JSONObject empty = new JSONObject();
+        try {
+            empty.put("type", "cheats").put("loading", true).put("selected", 0).put("game", gameName())
+                .put("sources", new JSONArray().put(new JSONObject().put("name", T("Partida actual", "Current game"))));
+        } catch (Exception impossible) { hold(false); return; }
+        sheet.show(WebSheet.image(empty, this, gameDir), answer -> {
+            if (ready[0] != null) cheatAnswer(ready[0], 0, answer);
+            else if (answer.optBoolean("closed")) { left[0] = true; immersive(); }
+        });
+        int shown = sheet.shown();
         new Thread(() -> {
             try {
                 SaveEditor editor = new SaveEditor(saveRoot(), memory);
                 String spec = cheatSpec(editor, 0, null);
-                runOnUiThread(() -> { if (!destroyed) showCheats(editor, 0, spec); });
-            } catch (Exception ex) { runOnUiThread(() -> { if (!destroyed) editorFailed(ex); }); }
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    if (left[0]) { hold(false); return; }
+                    ready[0] = editor;
+                    sheet.fill(shown, spec);
+                });
+            } catch (Exception ex) { runOnUiThread(() -> { if (!destroyed) { if (!left[0]) sheet.hide(); editorFailed(ex); } }); }
         }, "WolfriumCheats").start();
     }
 
@@ -5101,35 +5214,37 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
     }
 
     private void showCheats(SaveEditor editor, int slot, String spec) {
-        sheet.show(spec, answer -> {
-            String action = answer.optString("id");
-            if (answer.optBoolean("closed")) {
-                hold(false);
-                immersive();
+        sheet.show(spec, answer -> cheatAnswer(editor, slot, answer));
+    }
+
+    private void cheatAnswer(SaveEditor editor, int slot, JSONObject answer) {
+        String action = answer.optString("id");
+        if (answer.optBoolean("closed")) {
+            hold(false);
+            immersive();
+            return;
+        }
+        try {
+            if ("source".equals(action)) {
+                int index = answer.getInt("index");
+                showCheats(editor, index, cheatSpec(editor, index, null));
                 return;
             }
-            try {
-                if ("source".equals(action)) {
-                    int index = answer.getInt("index");
-                    showCheats(editor, index, cheatSpec(editor, index, null));
-                    return;
-                }
-                String message;
-                if ("apply".equals(action)) {
-                    editor.apply(answer.getJSONObject("changes"));
-                    message = slot == 0 ? T("Aplicado. Guarda en el juego para conservarlo.", "Applied. Save in the game to keep it.")
-                        : T("Partida editada. Cárgala antes de volver a guardar.", "Save edited. Load it before saving again.");
-                } else if ("restore".equals(action)) {
-                    editor.restore();
-                    message = T("Copia restaurada", "Backup restored");
-                } else return;
-                showCheats(editor, slot, cheatSpec(editor, slot, message));
-            } catch (Exception ex) {
-                Log.w(TAG, "Save editor change rejected", ex);
-                try { showCheats(editor, slot, cheatSpec(editor, slot, T("No se aplicaron los cambios. Revisa los valores e inténtalo de nuevo.", "The changes were not applied. Check the values and try again."))); }
-                catch (Exception e) { editorFailed(e); }
-            }
-        });
+            String message;
+            if ("apply".equals(action)) {
+                editor.apply(answer.getJSONObject("changes"));
+                message = slot == 0 ? T("Aplicado. Guarda en el juego para conservarlo.", "Applied. Save in the game to keep it.")
+                    : T("Partida editada. Cárgala antes de volver a guardar.", "Save edited. Load it before saving again.");
+            } else if ("restore".equals(action)) {
+                editor.restore();
+                message = T("Copia restaurada", "Backup restored");
+            } else return;
+            showCheats(editor, slot, cheatSpec(editor, slot, message));
+        } catch (Exception ex) {
+            Log.w(TAG, "Save editor change rejected", ex);
+            try { showCheats(editor, slot, cheatSpec(editor, slot, T("No se aplicaron los cambios. Revisa los valores e inténtalo de nuevo.", "The changes were not applied. Check the values and try again."))); }
+            catch (Exception e) { editorFailed(e); }
+        }
     }
 
     private String engineVersion() {
@@ -5152,7 +5267,8 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             WebSheet.section(T("Pantalla", "Display"),
                 WebSheet.choice("scale", "screen", T("Escala", "Scale"), null, display.getString("scale", "fit"), T("fit|Ajustar", "fit|Fit"), T("integer|Píxel exacto", "integer|Pixel-exact"), T("stretch|Estirar", "stretch|Stretch")),
                 WebSheet.choice("filter", "filter", T("Filtro", "Filter"), null, display.getBoolean("smooth", false) ? "smooth" : "sharp", T("sharp|Nítido", "sharp|Sharp"), T("smooth|Suavizado", "smooth|Smooth")),
-                WebSheet.toggle("fps", "fps", T("Mostrar FPS", "Show FPS"), T("Fotogramas por segundo", "Frames per second"), display.getBoolean("fps", false))),
+                WebSheet.toggle("fps", "fps", T("Mostrar FPS", "Show FPS"), T("Fotogramas por segundo", "Frames per second"), display.getBoolean("fps", false)),
+                WebSheet.toggle("unlock", "fast", T("Desbloquear FPS", "Unlock FPS"), T("Más fluido en pantallas de 90 o 120 Hz. Gasta más batería", "Smoother on 90 or 120 Hz screens. Uses more battery"), display.getBoolean("unlock", false))),
             WebSheet.section(T("Controles", "Controls"),
                 WebSheet.choice("style", "palette", T("Estilo", "Style"), null, "mando".equals(pad.style()) ? "mando" : "lemuroid", "mando|Xbox 360", T("lemuroid|Contorno", "lemuroid|Outline")),
                 WebSheet.choice("opacity", "opacity", T("Opacidad", "Opacity"), null, String.valueOf(pad.opacity()), T("0|Ocultos", "0|Hidden"), "25|25 %", "50|50 %", "75|75 %", "100|100 %"),
@@ -5185,6 +5301,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
                 case "scale": display.edit().putString("scale", value).apply(); game.relayout(); return;
                 case "filter": display.edit().putBoolean("smooth", "smooth".equals(value)).apply(); game.applyFilter(); return;
                 case "fps": display.edit().putBoolean("fps", a.optBoolean("value")).apply(); showFps(); return;
+                case "unlock": display.edit().putBoolean("unlock", a.optBoolean("value")).apply(); unlockFps(); return;
                 case "style": pad.setStyle(value); game.invalidate(); return;
                 case "opacity": pad.setOpacity(Integer.parseInt(value)); game.invalidate(); return;
                 case "gamekeys": showKeys(a.optBoolean("value")); return;
@@ -5386,6 +5503,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         if (pad != null) pad.reset();
         android.view.Choreographer.getInstance().removeFrameCallback(tick);
         for (MediaPlayer p : tracks()) if (p.isPlaying()) p.pause();
+        movies.pause();
     }
     @Override protected void onResume() {
         super.onResume();
@@ -5417,7 +5535,7 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             choreographer.postFrameCallback(tick);
         }
     }
-    @Override protected void onDestroy() { destroyed = true; if (ErrorLog.asks(scene)) ErrorLog.playing(null, null); handler.removeCallbacksAndMessages(null); for (MediaPlayer p : tracks()) release(p); if (sounds != null) sounds.release(); if (speech != null) speech.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { destroyed = true; if (ErrorLog.asks(scene)) ErrorLog.playing(null, null); handler.removeCallbacksAndMessages(null); movies.close(); for (MediaPlayer p : tracks()) release(p); if (sounds != null) sounds.release(); if (speech != null) speech.shutdown(); super.onDestroy(); }
 
     // ---------------------------------------------------------------- rendering
 
@@ -5508,9 +5626,11 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         }
         lastHeroCamX = hx; lastHeroCamY = hy; keepInside();
     }
+    /** Pixels that the painting under way is behind the camera (Between); 0 outside of it. */
+    private int backX, backY;
     /** The map is drawn at the camera rounded down (2.2961 and 3.691 with the hero at half pixels). */
-    int drawCameraX() { int v = (int) Math.floor(cameraX()); return loopX ? shownCamera(v, mapW * TS, SW) : v; }
-    int drawCameraY() { int v = (int) Math.floor(cameraY()); return loopY ? shownCamera(v, mapH * TS, SH) : v; }
+    int drawCameraX() { int v = (int) Math.floor(cameraX()) - backX; return loopX ? shownCamera(v, mapW * TS, SW) : v; }
+    int drawCameraY() { int v = (int) Math.floor(cameraY()) - backY; return loopY ? shownCamera(v, mapH * TS, SH) : v; }
     /** On a map that wraps: inside the map in WOLF 3, from half a screen before it in WOLF 2 (camera-*, scroll-*). */
     private int shownCamera(int v, int size, int screen) { v = Math.floorMod(v, size); return !compatibility.wolf3Format && v >= size - screen / 2 ? v - size : v; }
     static float clampCamera(float v, float max) { return Math.max(0, Math.min(v, max)); }
@@ -5823,12 +5943,23 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
             }
         }
 
+        /** How far behind the present turn the next painting is, 0 to 1 (Between), and the one under way. */
+        float behind;
+        private float painted;
+
         @Override protected void onDraw(Canvas c) {
             long beforeDraw = System.nanoTime();
             super.onDraw(c);
             // Painted for another reason than present() (a touch, the system): what shows now was not compared.
-            if (knownMap == 0) { mapWait = sceneWait = 0; unchanged(); }
-            drawGame(c);
+            if (behind > 0) { // between two turns: the next one is always painted
+                knownMap = shownScene = 0;
+                int x = cameraBack(true, behind), y = cameraBack(false, behind);
+                backX = x; backY = y; pics.behind = painted = behind;
+                try { drawGame(c); } finally { backX = backY = 0; pics.behind = painted = 0; }
+            } else {
+                if (knownMap == 0) { mapWait = sceneWait = 0; unchanged(); }
+                drawGame(c);
+            }
             pad.draw(c);
             long drawn = System.nanoTime() - beforeDraw;
             draws++; drawNs += drawn; speedLog.drew(drawn);
@@ -6305,8 +6436,8 @@ public class MainActivity extends Activity implements Interpreter.Host, Memory.L
         }
 
         /** Position in tiles of the copy on the screen, on a map that wraps. */
-        float drawX(Actor a) { float x = tileX(a); return !loopX ? x : x + lapX(Math.round(SpriteLayout.snap(x * TS)) + TS / 2 - drawCameraX()) / (float) TS; }
-        float drawY(Actor a) { float y = tileY(a); return !loopY ? y : y + lapY(Math.round(SpriteLayout.snap(y * TS)) + TS - drawCameraY()) / (float) TS; }
+        float drawX(Actor a) { float x = tileX(a) - actorBack(a, true, painted) / (float) TS; return !loopX ? x : x + lapX(Math.round(SpriteLayout.snap(x * TS)) + TS / 2 - drawCameraX()) / (float) TS; }
+        float drawY(Actor a) { float y = tileY(a) - actorBack(a, false, painted) / (float) TS; return !loopY ? y : y + lapY(Math.round(SpriteLayout.snap(y * TS)) + TS - drawCameraY()) / (float) TS; }
 
         void drawCharacter(Canvas c, Actor a, JSONObject ts, float hx, float hy) throws Exception {
             if (a == hero) {

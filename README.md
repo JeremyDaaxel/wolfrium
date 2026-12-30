@@ -24,7 +24,7 @@
 
 ## What is it?
 
-Wolfrium is a WOLF RPG engine written in Java for Android. It reads a game's own data (maps, databases, common events, pictures, sound) and runs it directly on your phone. Add the game's folder or its `.zip`, `.rar` or `.7z`, and play.
+Wolfrium is a WOLF RPG engine written in Java for Android. It reads a game's own data (maps, databases, common events, pictures, sound) and runs it directly on your phone. Add the game's folder, its `.zip`, `.rar` or `.7z`, or a game packed in a single `.exe`, and play.
 
 Kirikiri (`.xp3`) games are supported too, as an early beta.
 
@@ -45,7 +45,7 @@ What the engine covers:
 - **Events:** map and common events, conditions, loops, parallel and automatic events, calls by name, reserved events, waits and timers.
 - **Characters:** movement, custom routes, collisions, followers, path finding, shadows, height and animation patterns.
 - **Text:** message windows, choices, faces, text codes, outlines, ruby, automatic line breaks and the game's own fonts.
-- **Pictures:** images, windows and text as pictures, zoom, rotation, free transform, blending, colour, masks, shapes and effects.
+- **Pictures:** images, videos (MP4, AVI, MPG and OGV), windows and text as pictures, zoom, rotation, free transform, blending, colour, masks, shapes and effects.
 - **Screen:** tiles and autotiles, scrolling, zoom, shake, flashes, transitions, fog and parallax backgrounds.
 - **Databases:** user, changeable and system databases, CSV import and export, strings and numbers with the editor's rules.
 - **Sound:** music, ambience and effects with loops, fades, pitch and several channels. OGG, MP3 and WAV.
@@ -55,17 +55,19 @@ What the engine covers:
 
 Different versions of the player behave differently, and Wolfrium follows the version each game was made with. Its behaviour is checked against the original PC player with small test projects.
 
-Known gaps: videos used as pictures, and the map filters of WOLF RPG Pro. Some games may still show differences: if one behaves differently than on PC, please [open an issue](https://github.com/JeremyDaaxel/wolfrium/issues).
+Known gap: the map filters of WOLF RPG Pro. Some games may still show differences: if one behaves differently than on PC, please [open an issue](https://github.com/JeremyDaaxel/wolfrium/issues).
 
 ## Features
 
 - **Fully native for Android.** Games do not run in a browser or a web view: the engine draws directly on your phone, so they run at a high, smooth frame rate.
 - **Tested with more than 100 games.**
 - Game library with covers, favorites, list or grid view, search and sorting.
-- Add games from a folder or straight from a `.zip`, `.rar` or `.7z`.
+- Add games from a folder, a `.zip`, `.rar` or `.7z`, or a single `.exe`. The saves in the game's folder come along.
 - Touch gamepad you can move, resize or hide. Keyboard and gamepad support.
 - Speed 1x / 2x / 4x, screenshots, cheats and an optional FPS counter.
-- Back up, delete or import saves for each game.
+- Unlock FPS: smoother movement on screens faster than 60 Hz. The game keeps its own speed.
+- Keep a finger still on the screen for 2 seconds to fast-forward text.
+- Back up, delete or import saves for each game, one by one or a whole folder.
 - Several color themes.
 - 12 languages: English, Spanish, Portuguese, French, German, Italian, Russian, Japanese, Korean, Chinese, Vietnamese and Indonesian.
 - Games run offline.
@@ -115,7 +117,7 @@ The APK ends up in `android/launcher/build/outputs/apk/release/`. Without a sign
 | `android/ui-web` | Menus (React) |
 | `android/engine-assets` | Fonts, translations and the built menus |
 | `android/kirikiri` | Kirikiri: Java side, scripts and prebuilt native libraries |
-| `kirikiri` | Changes made to Kirikiri Z ([wamsoft/krkrz_dev](https://github.com/wamsoft/krkrz_dev), `59fd084`) and the native plugin |
+| `kirikiri` | Changes made to Kirikiri Z ([wamsoft/krkrz_dev](https://github.com/wamsoft/krkrz_dev), `59fd084`), the native plugin and the script that builds FFmpeg |
 
 Where to start in the engine: `Interpreter.java` (event commands), `MainActivity.java` (game loop, maps and characters), `Pictures.java`, `WolfText.java`, `WolfConverter.java` (reads the game's files) and `WolfCompatibility.java` (differences between player versions).
 

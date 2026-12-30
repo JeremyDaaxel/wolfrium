@@ -63,7 +63,7 @@ final class Memory {
 
     static final int CE_SELF_BASE = 15000000;
     final NumberStore numbers = new NumberStore();
-    final HashMap<Long, String> strings = new HashMap<>();
+    final TextStore strings = new TextStore();
     final Database[] db = new Database[3]; // 0 user, 1 changeable, 2 system
     /** XY arrays (WOLF 3.5+, commands 255/257): numbered and named arrays are kept apart (manual 04ev_db). */
     final HashMap<Integer, XyArray> xyNumbered = new HashMap<>();
@@ -243,6 +243,12 @@ final class Memory {
         return set(a, toNumber(s), c);
     }
 
+    /** setS(a, getS(a) + piece) without copying a long text for each piece. */
+    void append(int a, String piece, Ctx c) {
+        long key = a >= 1600000 && a < 1600100 || a >= 3000000 && a < 3100000 || a >= CE_SELF_BASE && a < 16000000 ? stringKey(a, c) : -1;
+        if (key >= 0) strings.append(key, piece); else setS(a, getS(a, c) + piece, c);
+    }
+
     /** Storage key of a plain numeric slot (as used in {@link #numbers}), or -1. */
     long numberKey(int a, Ctx c) {
         if (a >= 1000000 && a < 1100000) return mapKey(mapOf(c), (a - 1000000) / 10, (a - 1000000) % 10);
@@ -374,6 +380,9 @@ final class Memory {
         Pattern.compile("\\\\xyN\\[([^\\\\\\]]*)\\]"),
     };
 
+    /** How the texts CODES can match begin: most texts only have display codes (\\c, \\f...), and a search costs less than a Matcher. */
+    private static final String[] STARTS = {"\\v[", "\\v", "\\self[", "\\cself[", "\\sys[", "\\udb[", "\\cdb[", "\\sdb[", "\\s[", "\\sysS[", "\\xy[", "\\xyN["};
+
     /** Whether the backslash at i is the second of a pair, which writes a backslash and starts no code. */
     private static boolean literal(String text, int i) {
         int n = 0;
@@ -402,6 +411,7 @@ final class Memory {
         for (int pass = 0; pass < 4 && text.indexOf('\\') >= 0; pass++) {
             boolean any = false;
             for (int k = 0; k < (xyCodes ? CODES.length : CODES.length - 2); k++) {
+                if (!text.contains(STARTS[k])) continue;
                 Matcher m = CODES[k].matcher(text);
                 if (!m.find()) continue;
                 StringBuffer out = new StringBuffer();

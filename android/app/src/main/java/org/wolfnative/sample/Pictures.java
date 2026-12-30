@@ -31,6 +31,8 @@ final class Pictures {
         default int pictureCameraX() { return 0; }
         default int pictureCameraY() { return 0; }
         Bitmap bitmap(String name);
+        /** Starts a video from its first frame; null when it cannot be read. */
+        default Movie movie(String name) { return null; }
         void approximate(int code, String reason);
         /** Text engine resources and settings: colours/icons, base font (system variable 8), Game.dat spacing. */
         WolfText.Env text();
@@ -84,6 +86,7 @@ final class Pictures {
         Pic duplicate() {
             try {
                 Pic p = (Pic)super.clone();
+                p.was = null;
                 p.color = color.clone(); p.colorFrom = colorFrom.clone();
                 p.from = from.clone(); p.to = to.clone();
                 p.correct = correct.clone(); p.flash = flash.clone(); p.correctFrom = correctFrom.clone();
@@ -146,6 +149,8 @@ final class Pictures {
          * on the shared cache (which may evict it while many full-screen layers are visible) and is never re-decoded.
          */
         Bitmap image, beforeConversion;
+        /** The video it shows. A copy shares it (not measured); the effects of 290 that change the pixels do nothing to it. */
+        Movie movie;
         BitmapShader cellShader;
         void clearConversion() {
             if (beforeConversion == null) return;
@@ -242,6 +247,7 @@ final class Pictures {
         long pulseStart;
         float pulseX(long frame) { return WolfEffects.pulseAmount(pulseX, pulseInterval, pulseRest, FrameStep.turns(frame - pulseStart) + 1); }
         float pulseY(long frame) { return WolfEffects.pulseAmount(pulseY, pulseInterval, pulseRest, FrameStep.turns(frame - pulseStart) + 1); }
+        LastText lastText; // the text laid out last, for a Show of the same one
         WolfText.Layout layout;
         // Empty replacement can inherit the reported size without retaining any visible glyphs.
         float priorWidth, priorHeight;
@@ -328,6 +334,14 @@ final class Pictures {
             return from[k] + (to[k] - from[k]) * t;
         }
         boolean done(long frame) { return frame >= end; }
+        /** X, Y, zoom and angle as the turn before painted them, for "Unlock FPS" (Between); wasAt: that turn. */
+        float[] was;
+        long wasAt = Long.MIN_VALUE;
+        float back(int k, float now, long frame, float behind) {
+            if (behind <= 0 || was == null || wasAt != frame - FrameStep.step || corners != null) return 0;
+            return k == X || k == Y ? Between.pixels(now, was[k], behind, 32) : Between.part(now, was[k], behind, k == ANG ? 450 : 25);
+        }
+        private long shownAt(long frame) { return dying && movedErase && end > start ? end : frame + FrameStep.step; }
         /** Colour channel k at `frame` (100 = unchanged), over the same transition as value(). */
         float colorNow(int k, long frame) {
             if (frame < start) return colorFrom[k];
@@ -469,6 +483,7 @@ final class Pictures {
             p.masked = o.optBoolean("masked"); p.crisp = o.optBoolean("crisp");
             org.json.JSONArray l = o.optJSONArray("link");
             if (l != null) links.put(o.optInt("n"), new Link(l.optInt(0), l.optInt(1), l.optInt(2) == 1));
+            if (p.type <= 1 && MovieClock.isMovie(p.source)) startMovie(p); // from its start (not measured)
             map.put(o.optInt("n"), p);
         }
     }
@@ -704,7 +719,9 @@ final class Pictures {
                 p.textFont = env.baseFont();
             }
             if (Interpreter.TRACE != null) Interpreter.TRACE.accept("PIC " + n + " type " + type + " blend " + blend + " " + p.source.replace((char) 10, '|'));
-            if (p.source.startsWith("<") && type <= 1) {
+            p.movie = null;
+            if (type <= 1 && MovieClock.isMovie(p.source)) startMovie(p); // from the start, also over the same name
+            else if (p.source.startsWith("<") && type <= 1) {
                 if (p.source.equals(SCREEN) || p.source.equals(MAP)) {
                     env.capture(p.source.equals(MAP)); p.image = null; p.imageSource = null;
                 } else {
@@ -821,12 +838,13 @@ final class Pictures {
             return;
         }
         boolean conversion = effect >= 21 && effect <= 24 || effect == 26 || effect == 27;
-        if (f != 0x1c0 && f != 0x110 && f != 0x190 && !conversion && ((f & ~0xF0) != 0 || effect > 14)) {
+        boolean video = f == 0x120 || f == 0x130 || f == 0x140;
+        if (!video && f != 0x1c0 && f != 0x110 && f != 0x190 && !conversion && ((f & ~0xF0) != 0 || effect > 14)) {
             env.approximate(290, "Efecto de imagen " + effect + " (0x" + Integer.toHexString(f) + ")");
             return;
         }
         // WOLF 2.2961 ignores argument 7 and effects 11-14.
-        if (!compat.wolf3Format && effect >= 11 && effect <= 14) return;
+        if (!compat.wolf3Format && (effect >= 11 && effect <= 14 || video)) return;
         int delay = compat.wolf3Format ? Math.max(0, m.get(a.optInt(7), c)) : 0;
         for (Map.Entry<Integer, Pic> e : map.subMap(Math.min(first,last), true, Math.max(first,last), true).entrySet()) {
             if (delay == 0) applyEffect(e.getValue(), effect, time, p1, p2, p3, frame, true);
@@ -857,7 +875,12 @@ final class Pictures {
 
     private void applyEffect(Pic p, int effect, int time, int p1, int p2, int p3, long frame, boolean immediate) {
             p.whole = compat.wholeShift;
-            if (effect == 28) p.zOrder = p1;
+            if (effect >= 18 && effect <= 20) { // speed, time and volume of a video
+                if (p.movie == null) return;
+                MovieClock video = p.movie.clock;
+                if (effect == 18) video.speed = Math.max(0, p1); else if (effect == 19) video.seek(p1); else video.volume = Math.max(0, p1);
+            }
+            else if (effect == 28) p.zOrder = p1;
             else if (effect == 25) p.resetEffects();
             else if (effect == 27) p.clearConversion();
             else if (effect >= 21) { if (p.type <= 1) convert(p, effect, p1, p2, p3, time); } // at once, whatever its time
@@ -908,6 +931,7 @@ final class Pictures {
 
     // Conversions accumulate on this ID only. Never write to the decoded asset or a 290/15 copy.
     private void convert(Pic p, int effect, int hue, int saturation, int lightness, int time) {
+        if (p.movie != null) return; // manual: not for videos
         Bitmap source = image(p);
         if (source == null || effect == 23 && hue <= 0) return;
         if (effect == 23) {
@@ -937,7 +961,7 @@ final class Pictures {
 
     /** Opaque copy of a multiply layer composited over white (pre-Android 10 multiply), kept with the picture. */
     private Bitmap overWhite(Pic p, Bitmap b) {
-        if (p.overWhite == null || p.overWhiteOf != b) {
+        if (p.overWhite == null || p.overWhiteOf != b || p.movie != null) {
             Bitmap w = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(w);
             c.drawColor(Color.WHITE);
@@ -957,7 +981,18 @@ final class Pictures {
     Bitmap screenShot, mapShot;
     void shotTaken(boolean map) { for (Pic p : this.map.values()) if (p.type <= 1 && (map ? MAP : SCREEN).equals(p.source)) p.image = null; }
 
+    private void startMovie(Pic p) {
+        p.movie = env == null ? null : env.movie(p.source);
+        p.image = null; p.imageSource = null; p.cellShader = null; p.overWhite = p.overWhiteOf = null;
+    }
+    /** Whether a picture still shows it. */
+    boolean shows(Movie movie) {
+        for (Pic p : map.values()) if (p.movie == movie) return true;
+        return false;
+    }
+
     private Bitmap image(Pic p) {
+        if (p.movie != null) return p.movie.image(); // another image, or the same one written over, from frame to frame
         if (p.image == null || !p.source.equals(p.imageSource)) {
             Bitmap b = p.source.equals(SCREEN) ? screenShot : p.source.equals(MAP) ? mapShot : env.bitmap(p.source);
             if (b == null) return null; // retried on the next frame
@@ -980,9 +1015,23 @@ final class Pictures {
     }
 
     /** String picture layout (same text engine as Show Message), cached until the text changes. */
+    private static final class LastText {
+        final String text; final int font; final float padding, spacing; final Typeface[] faces; final WolfText.Layout layout;
+        LastText(String text, int font, float padding, float spacing, Typeface[] faces, WolfText.Layout layout) {
+            this.text = text; this.font = font; this.padding = padding; this.spacing = spacing; this.faces = faces; this.layout = layout;
+        }
+    }
+
     WolfText.Layout layout(Pic p) {
-        if (p.layout == null) p.layout = WolfText.layout(p.source, env.textPaint(), env.text(),
-                p.textFont > 0 ? p.textFont : env.baseFont(), env.textPadding(), env.lineSpacing(), 0, compat);
+        if (p.layout != null) return p.layout;
+        Paint paint = env.textPaint(); WolfText.Env text = env.text();
+        Typeface[] faces = text == null ? null : new Typeface[]{paint.getTypeface(), text.font(1), text.font(2), text.font(3)};
+        int font = p.textFont > 0 ? p.textFont : env.baseFont(); float padding = env.textPadding(), spacing = env.lineSpacing();
+        LastText last = p.lastText;
+        // Events that draw a text again and again (a mini-map ten times a second) mostly write the same one.
+        if (last != null && last.text.equals(p.source) && last.font == font && last.padding == padding && last.spacing == spacing && java.util.Arrays.equals(last.faces, faces)) return p.layout = last.layout;
+        p.layout = WolfText.layout(p.source, paint, text, font, padding, spacing, 0, compat);
+        p.lastText = faces == null || p.source.contains("\\i") ? null : new LastText(p.source, font, padding, spacing, faces, p.layout);
         return p.layout;
     }
 
@@ -1359,6 +1408,8 @@ final class Pictures {
             int horizontal = info(n, 11, frame, ui, corrected);
             return horizontal == 100 ? info(n, 12, frame, ui, corrected) : horizontal;
         }
+        // Time and length of a video in milliseconds (3.69, 3.717 and 3.739; earlier players not measured).
+        if ((item == 21 || item == 22) && p != null && p.movie != null) return item == 21 ? p.movie.clock.position() : p.movie.clock.length;
         // Items 21-40, read on Game.exe 3.691 (|seq|fx-three.json), GamePro 3.717 and Game.exe 3.739
         // (picinfo2); -1 in 2.x. Earlier 3.x players are not measured.
         if (item == 21 && p != null && p.type >= 3 && "<SQUARE>".equals(p.source)) return -1;
@@ -1523,6 +1574,28 @@ final class Pictures {
         if (!erasedInfo.isEmpty()) erasedInfo.entrySet().removeIf(e -> e.getValue().erasedAt != frame && !waiting.containsKey(e.getKey()));
     }
 
+    /** How far behind this turn the painting under way is (0 to 1): "Unlock FPS". 0 for everything but the screen. */
+    float behind;
+    private static final int[] TRAVELS = {X, Y, ZW, ZH, ANG};
+    /** Before a turn: where each picture is, for the paintings between it and the next one. */
+    void remember(long frame) {
+        for (Pic p : map.values()) {
+            if (p.empty || p.corners != null) continue;
+            if (p.was == null) p.was = new float[p.from.length];
+            long shown = p.shownAt(frame);
+            for (int k : TRAVELS) p.was[k] = p.value(k, shown);
+            p.wasAt = frame;
+        }
+    }
+    /** Whether a picture is on its way since the turn before. */
+    boolean stirred(long frame) {
+        for (Pic p : map.values()) {
+            if (p.empty || p.was == null) continue;
+            long shown = p.shownAt(frame);
+            for (int k : TRAVELS) if (p.back(k, p.value(k, shown), frame, 1) != 0) return true;
+        }
+        return false;
+    }
     private final ArrayList<Pic> drawOrder = new ArrayList<>();
     /** Draws one picture band. Stable sort retains ID order within each Z. */
     void draw(Canvas canvas, int lo, int hi, long frame, WolfUi ui) {
@@ -1600,7 +1673,12 @@ final class Pictures {
         // pulses along the picture's own (same battery).
         boolean turnedWolf2 = !compat.wolf3Format && p.type <= 1 && p.value(ANG, shown) != 0;
         float pulseX = p.pulseX(frame), pulseY = p.pulseY(frame), ownZw = p.value(ZW, shown), ownZh = p.value(ZH, shown);
-        float x = p.value(X, shown) + shake[0], y = p.value(Y, shown) + shake[1],
+        float atX = p.value(X, shown), atY = p.value(Y, shown);
+        if (behind > 0) {
+            atX -= p.back(X, atX, frame, behind); atY -= p.back(Y, atY, frame, behind);
+            ownZw -= p.back(ZW, ownZw, frame, behind); ownZh -= p.back(ZH, ownZh, frame, behind);
+        }
+        float x = atX + shake[0], y = atY + shake[1],
             zw = (ownZw + pulseX) / 100f, zh = (ownZh + pulseY) / 100f;
         if (turnedWolf2) zw = zh = zw != 1 ? zw : zh; // mirrored (negative) turned zoom in 2.22 unmeasured
         float effectZoom = p.effectZoom(frame);
@@ -1681,7 +1759,9 @@ final class Pictures {
             return;
         }
         canvas.save();
-        float angle = p.type <= 1 ? p.value(ANG, shown) + (int) p.angle(frame) : 0;
+        float turned = p.value(ANG, shown);
+        if (behind > 0 && turned != 0) turned -= p.back(ANG, turned, frame, behind);
+        float angle = p.type <= 1 ? turned + (int) p.angle(frame) : 0;
         // visual_color_edges: the first Show returning to zero still uses
         // the transformed quad. A second zero-to-zero Show restores axis sampling.
         boolean transformed = angle != 0 || (p.type <= 1 && p.from[ANG] != 0 && p.start == p.end);

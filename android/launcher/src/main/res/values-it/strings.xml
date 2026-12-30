@@ -8,7 +8,6 @@
     <string name="add_zip">Archivio</string>
     <string name="add_zip_detail">Seleziona il gioco dentro l’archivio, rar o zip</string>
     <string name="import_unzip">Estrazione… %1$d%%</string>
-    <string name="import_not_zip">Questo file non è un archivio .zip, .rar o .7z, oppure è danneggiato o protetto da password.</string>
     <string name="search_hint">Cerca giochi</string>
     <string name="sort_games">Ordina giochi</string>
     <string name="update">Cerca aggiornamenti</string>
@@ -17,7 +16,7 @@
     <string name="import_fonts">Importa font (TTF, OTF, TTC)</string>
     <string name="fonts_result">Font disponibili per tutti i giochi alla riapertura (file: %1$d di %2$d).</string>
     <string name="about">Informazioni su Wolfrium</string>
-    <string name="about_text">Motore Android nativo per i giochi di WOLF RPG Editor e Kirikiri. Versione 1.0.2.\n\nRiconoscimenti:\n• UberWolf © 2023 Sinflower, MIT\n• Archiviatore di DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 con la restrizione unRAR\n• Icone Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Componenti BoardUI, MIT\n• Font Inter, SIL OFL\n\nNessuna affiliazione con SmokingWOLF, creatore di WOLF RPG Editor.</string>
+    <string name="about_text">Motore Android nativo per i giochi di WOLF RPG Editor e Kirikiri. Versione 1.0.3.\n\nRiconoscimenti:\n• UberWolf © 2023 Sinflower, MIT\n• Archiviatore di DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 con la restrizione unRAR\n• Icone Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Componenti BoardUI, MIT\n• Font Inter, SIL OFL\n\nNessuna affiliazione con SmokingWOLF, creatore di WOLF RPG Editor.</string>
     <string name="ok">OK</string>
     <string name="cancel">Annulla</string>
     <string name="no_results">Nessun gioco corrisponde alla ricerca.</string>
@@ -28,7 +27,6 @@
     <string name="refresh">Aggiorna elenco</string>
     <string name="empty">Ancora nessun gioco. Estrai un gioco WOLF RPG o Kirikiri su questo dispositivo, tocca «+ Aggiungi gioco» e scegli la sua cartella.</string>
     <string name="open_failed">Impossibile aprire questo gioco.</string>
-    <string name="dev_note">• Aggiungere: tocca «+ Aggiungi gioco» e scegli la sua cartella o il suo file .zip, .rar o .7z. I tuoi file originali non vengono modificati.\n• Giocare: tocca un gioco. Nella sua pagina trovi anche i salvataggi, i preferiti e l’icona.\n• Eliminare: tieni premuto un gioco. Vengono eliminati anche i suoi salvataggi in Wolfrium.\n• Durante il gioco: «Menu» apre velocità, schermo e comandi.\n• Salvataggi del PC: per ora si possono importare solo quelli dei giochi WOLF 2.</string>
     <string name="importing">Importazione del gioco</string>
     <string name="ready">Importato</string>
     <string name="import_scan">Lettura della cartella…</string>
@@ -48,7 +46,6 @@
     <string name="import_again_question">Questi giochi sono già stati importati. Vuoi importarli di nuovo?</string>
     <string name="import_again_yes">Reimporta</string>
     <string name="import_again_new">Solo i nuovi</string>
-    <string name="import_changed">I file del gioco sono cambiati durante l’importazione. Attendi che finiscano di copiarsi e importalo di nuovo.</string>
     <string name="import_no_space">Spazio libero insufficiente: servono circa %1$d MB.</string>
     <string name="imported">WOLF %1$s · %2$d×%3$d</string>
     <string name="delete_game">Eliminare %1$s?</string>
@@ -56,7 +53,6 @@
     <string name="delete">Elimina</string>
     <string name="installed_apk">APK installato</string>
     <string name="welcome">Ti diamo il benvenuto in Wolfrium</string>
-    <string name="welcome_text">Tocca «+ Aggiungi gioco» e scegli la cartella del tuo gioco o il suo file .zip, .rar o .7z.\n\nAltri consigli nel pulsante ?.</string>
     <string name="select_all">Tutti</string>
     <string name="selected_count">Scelti: %1$d</string>
     <string name="delete_games">Eliminare i giochi (%1$d)?</string>

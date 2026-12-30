@@ -7,7 +7,7 @@
     <string name="add_zip">Archivo comprimido</string>
     <string name="add_zip_detail">Selecciona el juego dentro del archivo comprimido, ya sea rar o zip</string>
     <string name="import_unzip">Descomprimiendo… %1$d%%</string>
-    <string name="import_not_zip">Este archivo no es un .zip, .rar ni .7z, o está dañado o tiene contraseña.</string>
+    <string name="import_not_zip">Este archivo no es un .zip, .rar ni .7z, ni un juego en un solo .exe, o está dañado o tiene contraseña.</string>
     <string name="search_hint">Buscar juegos</string>
     <string name="sort_games">Ordenar juegos</string>
     <string name="notifications">Novedades</string>
@@ -17,7 +17,7 @@
     <string name="import_fonts">Importar fuentes (TTF, OTF, TTC)</string>
     <string name="fonts_result">Fuentes disponibles para todos los juegos al abrirlos de nuevo (%1$d de %2$d archivos).</string>
     <string name="about">Acerca de Wolfrium</string>
-    <string name="about_text">Motor nativo de Android para juegos de WOLF RPG Editor y de Kirikiri. Versión 1.0.2.\n\nCréditos:\n• UberWolf © 2023 Sinflower, MIT\n• Archivador de DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 con la restricción de unRAR\n• Iconos Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Componentes BoardUI, MIT\n• Fuente Inter, SIL OFL\n\nSin relación con SmokingWOLF, autor de WOLF RPG Editor.</string>
+    <string name="about_text">Motor nativo de Android para juegos de WOLF RPG Editor y de Kirikiri. Versión 1.0.3.\n\nCréditos:\n• UberWolf © 2023 Sinflower, MIT\n• Archivador de DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 con la restricción de unRAR\n• Iconos Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Componentes BoardUI, MIT\n• Fuente Inter, SIL OFL\n\nSin relación con SmokingWOLF, autor de WOLF RPG Editor.</string>
     <string name="ok">Aceptar</string>
     <string name="cancel">Cancelar</string>
     <string name="no_notifications">Sin novedades</string>
@@ -30,7 +30,7 @@
     <string name="refresh">Actualizar lista</string>
     <string name="empty">Todavía no hay juegos. Descomprime un juego de WOLF RPG o de Kirikiri en este dispositivo, toca «+ Añadir juego» y elige su carpeta.</string>
     <string name="open_failed">No se pudo abrir este juego.</string>
-    <string name="dev_note">• Añadir: toca «+ Añadir juego» y elige su carpeta o su archivo .zip, .rar o .7z. Tus archivos originales no cambian.\n• Jugar: toca un juego. En su página también están sus partidas, favoritos e icono.\n• Borrar: mantén pulsado un juego. Sus partidas de Wolfrium se borran con él.\n• Al jugar: «Menú» abre velocidad, pantalla y controles.\n• Partidas del PC: por ahora solo se pueden importar las de juegos de WOLF 2.</string>
+    <string name="dev_note">• Añadir: toca «+ Añadir juego» y elige su carpeta o su archivo .zip, .rar, .7z o .exe. Tus archivos originales no cambian.\n• Jugar: toca un juego. En su página también están sus partidas, favoritos e icono.\n• Borrar: mantén pulsado un juego. Sus partidas de Wolfrium se borran con él.\n• Al jugar: «Menú» abre velocidad, pantalla y controles.\n• Partidas del PC: por ahora solo se pueden importar las de juegos de WOLF 2.</string>
     <string name="engine_version">%1$s · motor %2$s</string>
     <string name="importing">Importando juego</string>
     <string name="ready">Importado</string>
@@ -59,7 +59,7 @@
     <string name="delete">Borrar</string>
     <string name="installed_apk">APK instalada</string>
     <string name="welcome">Bienvenido a Wolfrium</string>
-    <string name="welcome_text">Toca «+ Añadir juego» y elige la carpeta de tu juego o su archivo .zip, .rar o .7z.\n\nMás consejos en el botón ?.</string>
+    <string name="welcome_text">Toca «+ Añadir juego» y elige la carpeta de tu juego o su archivo .zip, .rar, .7z o .exe.\n\nMás consejos en el botón ?.</string>
     <string name="select_all">Todos</string>
     <string name="selected_count">%1$d seleccionados</string>
     <string name="delete_games">¿Borrar %1$d juegos?</string>

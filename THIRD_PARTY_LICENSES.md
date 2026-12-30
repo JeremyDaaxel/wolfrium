@@ -8,7 +8,7 @@ The WOLF RPG and Kirikiri logos belong to their owners and are only used to iden
 <details><summary><b>7-Zip-JBinding (7-Zip 16.02)</b> · LGPL 2.1 + unRAR</summary>
 
 ~~~~text
-7-Zip Copyright (C) 1999-2016 Igor Pavlov. 7-Zip-JBinding-4Android 16.02-2.03.1, a separate shared library, without changes.
+7-Zip Copyright (C) 1999-2016 Igor Pavlov. 7-Zip-JBinding-4Android 16.02-2.03.1, a separate shared library, without changes. They also play the videos of WOLF games.
 Source code: https://github.com/SorrowBlue/7-Zip-JBinding-4Android
 On request, and for at least three years after this version, we will give you a copy of this source code at no charge: ask where you downloaded Wolfrium.
 
@@ -4687,10 +4687,12 @@ This software is based in part on the work of the Independent JPEG Group.
 <details><summary><b>FFmpeg 9.1</b> · LGPL 2.1</summary>
 
 ~~~~text
-This software uses libraries from the FFmpeg project under the LGPLv2.1: libavcodec, libavformat and libavutil, as separate shared libraries, without changes.
+This software uses libraries from the FFmpeg project under the LGPLv2.1: libavcodec, libavformat and libavutil, as separate shared libraries, without changes. They also play the videos of WOLF games.
 Source code: https://github.com/FFmpeg/FFmpeg/tree/n9.1
 On request, and for at least three years after this version, we will give you a copy of this source code at no charge: ask where you downloaded Wolfrium.
-Built with: --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample --disable-debug --disable-static --enable-shared --enable-demuxer='asf,avi,mpegps,mpegvideo,mpegts,mov,flv,wav,xwma,mp3' --enable-decoder='wmv1,wmv2,wmv3,vc1,mss1,mss2,msmpeg4v1,msmpeg4v2,msmpeg4v3,mpeg1video,mpeg2video,mpeg4,h263,h263i,flv,mjpeg,cinepak,indeo2,indeo3,indeo4,indeo5,msrle,msvideo1,rawvideo,huffyuv,utvideo,vp6,vp6f' --enable-decoder='wmav1,wmav2,wmapro,wmalossless,wmavoice,mp1float,mp2float,mp3float,ac3,eac3,aac,adpcm_ms,adpcm_ima_wav,pcm_s16le,pcm_s16be,pcm_u8,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw,pcm_dvd' --enable-parser='vc1,mpegvideo,mpeg4video,mpegaudio,h263,mjpeg,aac,ac3' --enable-cross-compile --target-os=android --cpu=armv8-a --enable-pic --extra-ldflags='-Wl,-z,max-page-size=16384 -Wl,--build-id=none'
+Built with (64 bits): --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample --disable-debug --disable-static --enable-shared --enable-demuxer='asf,avi,mpegps,mpegvideo,mpegts,mov,flv,wav,xwma,mp3,ogg' --enable-decoder='wmv1,wmv2,wmv3,vc1,mss1,mss2,msmpeg4v1,msmpeg4v2,msmpeg4v3,mpeg1video,mpeg2video,mpeg4,h263,h263i,flv,mjpeg,cinepak,indeo2,indeo3,indeo4,indeo5,msrle,msvideo1,rawvideo,huffyuv,utvideo,vp6,vp6f,theora,h264' --enable-decoder='wmav1,wmav2,wmapro,wmalossless,wmavoice,mp1float,mp2float,mp3float,ac3,eac3,aac,adpcm_ms,adpcm_ima_wav,pcm_s16le,pcm_s16be,pcm_u8,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw,pcm_dvd,vorbis,opus' --enable-parser='vc1,mpegvideo,mpeg4video,mpegaudio,h263,mjpeg,aac,ac3,vp3,vorbis,opus,h264' --enable-cross-compile --target-os=android --cpu=armv8-a --enable-pic --extra-ldflags='-Wl,-z,max-page-size=16384 -Wl,--build-id=none'
+
+Built with (32 bits): --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample --disable-debug --disable-static --enable-shared --enable-demuxer='asf,avi,mpegps,mpegvideo,mpegts,mov,flv,wav,xwma,mp3,ogg' --enable-decoder='h264,theora,mpeg1video,mpeg2video,mpeg4,msmpeg4v1,msmpeg4v2,msmpeg4v3,wmv1,wmv2,mjpeg,cinepak,msvideo1,msrle,rawvideo,h263' --enable-decoder='aac,mp1float,mp2float,mp3float,vorbis,opus,ac3,adpcm_ms,adpcm_ima_wav,pcm_s16le,pcm_u8' --enable-parser='vc1,mpegvideo,mpeg4video,mpegaudio,h263,mjpeg,aac,ac3,vp3,vorbis,opus,h264' --enable-cross-compile --target-os=android --cpu=armv7-a --enable-pic --extra-ldflags='-Wl,-z,max-page-size=16384 -Wl,--build-id=none'
 
                   GNU LESSER GENERAL PUBLIC LICENSE
                        Version 2.1, February 1999

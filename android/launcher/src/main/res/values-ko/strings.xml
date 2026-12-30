@@ -8,7 +8,6 @@
     <string name="add_zip">압축 파일</string>
     <string name="add_zip_detail">rar 또는 zip 압축 파일에 있는 게임을 선택하세요</string>
     <string name="import_unzip">압축 푸는 중… %1$d%%</string>
-    <string name="import_not_zip">이 파일은 .zip, .rar, .7z 압축 파일이 아니거나, 손상되었거나, 비밀번호로 보호되어 있습니다.</string>
     <string name="search_hint">게임 검색</string>
     <string name="sort_games">게임 정렬</string>
     <string name="update">업데이트 확인</string>
@@ -17,7 +16,7 @@
     <string name="import_fonts">글꼴 가져오기(TTF, OTF, TTC)</string>
     <string name="fonts_result">게임을 다시 열면 모든 게임에서 글꼴을 사용할 수 있습니다(파일 %2$d개 중 %1$d개).</string>
     <string name="about">Wolfrium 정보</string>
-    <string name="about_text">WOLF RPG Editor 및 Kirikiri 게임용 네이티브 Android 엔진. 버전 1.0.2.\n\n크레딧:\n• UberWolf © 2023 Sinflower, MIT\n• DX Library 아카이버 © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1(unRAR 제한 포함)\n• Streamline Flex 아이콘, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI 구성요소, MIT\n• Inter 글꼴, SIL OFL\n\nWOLF RPG Editor 제작자인 SmokingWOLF와 관련이 없습니다.</string>
+    <string name="about_text">WOLF RPG Editor 및 Kirikiri 게임용 네이티브 Android 엔진. 버전 1.0.3.\n\n크레딧:\n• UberWolf © 2023 Sinflower, MIT\n• DX Library 아카이버 © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1(unRAR 제한 포함)\n• Streamline Flex 아이콘, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI 구성요소, MIT\n• Inter 글꼴, SIL OFL\n\nWOLF RPG Editor 제작자인 SmokingWOLF와 관련이 없습니다.</string>
     <string name="ok">확인</string>
     <string name="cancel">취소</string>
     <string name="no_results">검색과 일치하는 게임이 없습니다.</string>
@@ -28,7 +27,6 @@
     <string name="refresh">목록 새로고침</string>
     <string name="empty">아직 게임이 없습니다. 이 기기에서 WOLF RPG 또는 Kirikiri 게임의 압축을 푼 다음 ‘+ 게임 추가’를 탭하고 폴더를 선택하세요.</string>
     <string name="open_failed">이 게임을 열 수 없습니다.</string>
-    <string name="dev_note">• 추가: ‘+ 게임 추가’를 탭하고 게임 폴더나 .zip, .rar, .7z 파일을 선택하세요. 원본 파일은 변경되지 않습니다.\n• 플레이: 게임을 탭하세요. 게임 페이지에서 저장 파일, 즐겨찾기, 아이콘도 관리할 수 있습니다.\n• 삭제: 게임을 길게 누르세요. Wolfrium에 있는 저장 파일도 함께 삭제됩니다.\n• 플레이 중: ‘메뉴’에서 속도, 화면, 조작 버튼을 설정할 수 있습니다.\n• PC 저장 파일: 지금은 WOLF 2 게임의 파일만 가져올 수 있습니다.</string>
     <string name="importing">게임 가져오는 중</string>
     <string name="ready">가져옴</string>
     <string name="import_scan">폴더 읽는 중…</string>
@@ -48,7 +46,6 @@
     <string name="import_again_question">이미 가져온 게임입니다. 다시 가져올까요?</string>
     <string name="import_again_yes">다시 가져오기</string>
     <string name="import_again_new">새 게임만</string>
-    <string name="import_changed">가져오는 동안 게임 파일이 변경되었습니다. 복사가 끝난 후 다시 가져오세요.</string>
     <string name="import_no_space">여유 공간이 부족합니다. 약 %1$d MB가 필요합니다.</string>
     <string name="imported">WOLF %1$s · %2$d×%3$d</string>
     <string name="delete_game">%1$s을(를) 삭제할까요?</string>
@@ -56,7 +53,6 @@
     <string name="delete">삭제</string>
     <string name="installed_apk">설치된 APK</string>
     <string name="welcome">Wolfrium에 오신 것을 환영합니다</string>
-    <string name="welcome_text">‘+ 게임 추가’를 탭하고 게임 폴더나 .zip, .rar, .7z 파일을 선택하세요.\n\n? 버튼에서 더 많은 도움말을 볼 수 있습니다.</string>
     <string name="select_all">전체</string>
     <string name="selected_count">%1$d개 선택됨</string>
     <string name="delete_games">게임 %1$d개를 삭제할까요?</string>

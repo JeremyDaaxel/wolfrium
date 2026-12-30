@@ -109,6 +109,20 @@ final class SaveEditor {
         spec.put("variables", vars).put("tables", tables);
     }
 
+    /** What can be edited of the game in play: its integers and its changeable database, not its strings or arrays. */
+    private JSONObject live() throws Exception {
+        JSONObject numbers = new JSONObject();
+        for (Map.Entry<Long, Integer> e : memory.numbers.entrySet()) numbers.put(String.valueOf(e.getKey()), e.getValue());
+        numbers.put("9000110", memory.random.state());
+        JSONArray cdb = new JSONArray();
+        for (Object[][] type : memory.db[1].rows) {
+            JSONArray t = new JSONArray();
+            for (Object[] row : type) { JSONArray r = new JSONArray(); for (Object v : row) r.put(v); t.put(r); }
+            cdb.put(t);
+        }
+        return new JSONObject().put("numbers", numbers).put("cdb", cdb);
+    }
+
     JSONObject open(int index) throws Exception {
         if (index < 0 || index > files.size()) throw new IllegalArgumentException("Slot");
         selected = index;
@@ -123,7 +137,7 @@ final class SaveEditor {
         }
         JSONObject spec = new JSONObject().put("type","cheats").put("sources",sources).put("selected",selected);
         try {
-            if (index == 0) snapshot = memory.snapshot();
+            if (index == 0) snapshot = live();
             else {
                 original = read(current());
                 snapshot = decode(original);

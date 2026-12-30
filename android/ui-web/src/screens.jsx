@@ -277,20 +277,83 @@ function Row({ it, reply, close }) {
 
 const SECTION = { hidden: { opacity: 0, y: 8 }, shown: { opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE } } };
 
-export function Menu({ spec, open, reply, close }) {
+/** Holding calls `held` (and the tap that ends it does nothing); moving the finger is a scroll. */
+function useHold(held) {
+  const at = useRef(null), fired = useRef(false);
+  const stop = () => { if (at.current) clearTimeout(at.current.timer); at.current = null; };
+  useEffect(() => stop, []);
+  return {
+    onPointerDown: e => { stop(); fired.current = false; if (held) at.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { at.current = null; fired.current = true; held(); }, 450) }; },
+    onPointerMove: e => { if (at.current && Math.hypot(e.clientX - at.current.x, e.clientY - at.current.y) > 10) stop(); },
+    onPointerUp: stop, onPointerCancel: stop, onPointerLeave: stop,
+    onContextMenu: e => e.preventDefault(),
+    onClickCapture: e => { if (fired.current) { fired.current = false; e.preventDefault(); e.stopPropagation(); } },
+  };
+}
+
+/** A row that holding selects (sec.select). While selecting, a tap marks it or takes the mark off. */
+function SelectRow({ it, on, selecting, toggle, close }) {
+  const hold = useHold(selecting ? null : toggle);
   return (
-    <Page spec={spec} open={open} onBack={() => close({ id: '__dismiss' })}>
+    <button {...hold} role={selecting ? 'checkbox' : undefined} aria-checked={selecting ? on : undefined}
+      className={cx(ROW, on && 'bg-accent/10')} onClick={() => (selecting ? toggle() : close({ id: it.id }))}>
+      <RowIcon it={it} /><RowText it={it} />
+      {selecting && <span className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full', on ? 'bg-accent text-white' : 'border-2 border-ink-muted/50')}>
+        {on && <Icon name="check" size={14} />}</span>}
+    </button>
+  );
+}
+
+/** The bar of a selection, like the library's: leave, how many, all, delete. */
+function SelectBar({ text, count, all, remove, leave }) {
+  return createPortal(
+    <div className="safe-x safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-20">
+      <motion.div initial={{ y: 96, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.28, ease: EASE }}
+        className="pointer-events-auto mx-auto mb-4 flex h-14 max-w-xl items-center rounded-2xl bg-surface pl-1.5 pr-2 text-ink shadow-lg short:mb-2">
+        <button aria-label={text.cancel} onClick={leave} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl active:bg-raised"><Icon name="x" size={18} /></button>
+        <span aria-live="polite" className="min-w-0 flex-1 truncate text-[15px] font-semibold">{text.count.replace('%1$d', count)}</span>
+        <button onClick={all} className="h-11 shrink-0 rounded-xl px-3 text-sm font-semibold active:bg-raised">{text.all}</button>
+        <button onClick={remove} className="ml-1 h-10 shrink-0 rounded-xl bg-[#dc2626] px-4 text-sm font-semibold text-white active:opacity-80">{text.delete}</button>
+      </motion.div>
+    </div>, document.body);
+}
+
+export function Menu({ spec, open, reply, close }) {
+  const select = spec.sections.find(s => s.select)?.select;
+  const rows = select ? spec.sections.flatMap(s => (s.select ? s.items : [])).map(i => i.id).filter(id => id.startsWith(select.prefix)) : [];
+  const [marked, setMarked] = useState(() => (select?.marked || []).filter(id => rows.includes(id)));
+  const selecting = marked.length > 0;
+  const toggle = id => {
+    if (!selecting) reply({ id: '__held' }); // the phone's short buzz
+    setMarked(m => (m.includes(id) ? m.filter(x => x !== id) : [...m, id]));
+  };
+  // Back leaves the selection first (main.jsx back()).
+  useEffect(() => {
+    if (!selecting) return undefined;
+    const back = e => { e.preventDefault(); setMarked([]); };
+    window.addEventListener('window-back', back);
+    return () => window.removeEventListener('window-back', back);
+  }, [selecting]);
+  const row = (sec, it) => (sec.select && it.id.startsWith(sec.select.prefix)
+    ? <SelectRow key={it.id} it={it} on={marked.includes(it.id)} selecting={selecting} toggle={() => toggle(it.id)} close={close} />
+    : selecting ? <div key={it.id} inert className="pointer-events-none opacity-40"><Row it={it} reply={reply} close={close} /></div>
+    : <Row key={it.id} it={it} reply={reply} close={close} />);
+  return (
+    <Page spec={spec} open={open} onBack={() => (selecting ? setMarked([]) : close({ id: '__dismiss' }))}>
       <motion.div initial="hidden" animate="shown" transition={{ staggerChildren: 0.04, delayChildren: 0.04 }}
         className={cx(spec.columns ? 'grid items-start gap-x-10 cols:grid-cols-2' : '')}>
         {spec.sections.map((sec, i) => (
           <motion.section key={i} variants={SECTION} className="pb-2">
             {sec.title && <h2 className="pb-1 pt-4 text-[13px] font-semibold text-accent">{sec.title}</h2>}
-            {sec.items.map(it => <Row key={it.id} it={it} reply={reply} close={close} />)}
+            {sec.items.map(it => row(sec, it))}
             {/* sec.text: a long text as it is (a licence), selectable. */}
             {sec.text && <pre className="select-text whitespace-pre-wrap break-words pt-2 text-xs leading-relaxed text-ink-2">{sec.text}</pre>}
           </motion.section>
         ))}
       </motion.div>
+      {selecting && <div className="h-20" />}
+      {selecting && open && <SelectBar text={select} count={marked.length} leave={() => setMarked([])}
+        all={() => setMarked(marked.length === rows.length ? [] : rows)} remove={() => close({ id: select.answer, ids: marked })} />}
     </Page>
   );
 }

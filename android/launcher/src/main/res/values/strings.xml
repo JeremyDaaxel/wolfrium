@@ -8,7 +8,7 @@
     <string name="add_zip">Archive</string>
     <string name="add_zip_detail">Select the game inside the archive, rar or zip</string>
     <string name="import_unzip">Unzipping… %1$d%%</string>
-    <string name="import_not_zip">This file is not a .zip, .rar or .7z archive, or it is damaged or password-protected.</string>
+    <string name="import_not_zip">This file is not a .zip, .rar or .7z archive or a game in a single .exe, or it is damaged or password-protected.</string>
     <string name="search_hint">Search games</string>
     <string name="sort_games">Sort games</string>
     <string name="notifications">Notifications</string>
@@ -18,7 +18,7 @@
     <string name="import_fonts">Import fonts (TTF, OTF, TTC)</string>
     <string name="fonts_result">Fonts available to all games when reopened (%1$d of %2$d files).</string>
     <string name="about">About Wolfrium</string>
-    <string name="about_text">Native Android engine for WOLF RPG Editor and Kirikiri games. Version 1.0.2.\n\nCredits:\n• UberWolf © 2023 Sinflower, MIT\n• DX Library archiver © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 with the unRAR restriction\n• Streamline Flex icons, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI components, MIT\n• Inter font, SIL OFL\n\nNot affiliated with SmokingWOLF, creator of WOLF RPG Editor.</string>
+    <string name="about_text">Native Android engine for WOLF RPG Editor and Kirikiri games. Version 1.0.3.\n\nCredits:\n• UberWolf © 2023 Sinflower, MIT\n• DX Library archiver © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 with the unRAR restriction\n• Streamline Flex icons, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI components, MIT\n• Inter font, SIL OFL\n\nNot affiliated with SmokingWOLF, creator of WOLF RPG Editor.</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="no_notifications">No notifications yet</string>
@@ -32,7 +32,7 @@
     <string name="refresh">Refresh list</string>
     <string name="empty">No games yet. Unzip a WOLF RPG or Kirikiri game on this device, tap “+ Add game” and choose its folder.</string>
     <string name="open_failed">Could not open this game.</string>
-    <string name="dev_note">• Add: tap “+ Add game” and choose its folder or its .zip, .rar or .7z file. Your original files are not changed.\n• Play: tap a game. Its page also has its saves, favorites and icon.\n• Delete: hold a game. Its saves in Wolfrium are deleted too.\n• While playing: “Menu” opens speed, display and controls.\n• PC saves: for now, only those of WOLF 2 games can be imported.</string>
+    <string name="dev_note">• Add: tap “+ Add game” and choose its folder or its .zip, .rar, .7z or .exe file. Your original files are not changed.\n• Play: tap a game. Its page also has its saves, favorites and icon.\n• Delete: hold a game. Its saves in Wolfrium are deleted too.\n• While playing: “Menu” opens speed, display and controls.\n• PC saves: for now, only those of WOLF 2 games can be imported.</string>
     <string name="engine_version">%1$s · engine %2$s</string>
     <string name="importing">Importing game</string>
     <string name="ready">Imported</string>
@@ -61,7 +61,7 @@
     <string name="delete">Delete</string>
     <string name="installed_apk">Installed APK</string>
     <string name="welcome">Welcome to Wolfrium</string>
-    <string name="welcome_text">Tap “+ Add game” and choose your game\'s folder or its .zip, .rar or .7z file.\n\nMore tips under the ? button.</string>
+    <string name="welcome_text">Tap “+ Add game” and choose your game\'s folder or its .zip, .rar, .7z or .exe file.\n\nMore tips under the ? button.</string>
     <string name="select_all">All</string>
     <string name="selected_count">%1$d selected</string>
     <string name="delete_games">Delete %1$d games?</string>

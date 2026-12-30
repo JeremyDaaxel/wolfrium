@@ -8,7 +8,6 @@
     <string name="add_zip">Archiv</string>
     <string name="add_zip_detail">Wähle das Spiel im Archiv aus, rar oder zip</string>
     <string name="import_unzip">Wird entpackt… %1$d %%</string>
-    <string name="import_not_zip">Diese Datei ist kein .zip-, .rar- oder .7z-Archiv, oder sie ist beschädigt oder passwortgeschützt.</string>
     <string name="search_hint">Spiele suchen</string>
     <string name="sort_games">Spiele sortieren</string>
     <string name="update">Nach Updates suchen</string>
@@ -17,7 +16,7 @@
     <string name="import_fonts">Schriftarten importieren (TTF, OTF, TTC)</string>
     <string name="fonts_result">Schriftarten sind nach erneutem Öffnen in allen Spielen verfügbar (Dateien: %1$d von %2$d).</string>
     <string name="about">Über Wolfrium</string>
-    <string name="about_text">Native Android-Engine für Spiele des WOLF RPG Editor und von Kirikiri. Version 1.0.2.\n\nMitwirkende:\n• UberWolf © 2023 Sinflower, MIT\n• Archivierer der DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 mit der unRAR-Einschränkung\n• Streamline-Flex-Symbole, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI-Komponenten, MIT\n• Schriftart Inter, SIL OFL\n\nKeine Verbindung zu SmokingWOLF, dem Entwickler des WOLF RPG Editor.</string>
+    <string name="about_text">Native Android-Engine für Spiele des WOLF RPG Editor und von Kirikiri. Version 1.0.3.\n\nMitwirkende:\n• UberWolf © 2023 Sinflower, MIT\n• Archivierer der DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 mit der unRAR-Einschränkung\n• Streamline-Flex-Symbole, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI-Komponenten, MIT\n• Schriftart Inter, SIL OFL\n\nKeine Verbindung zu SmokingWOLF, dem Entwickler des WOLF RPG Editor.</string>
     <string name="ok">OK</string>
     <string name="cancel">Abbrechen</string>
     <string name="no_results">Kein Spiel passt zu deiner Suche.</string>
@@ -28,7 +27,6 @@
     <string name="refresh">Liste aktualisieren</string>
     <string name="empty">Noch keine Spiele. Entpacke ein WOLF-RPG- oder Kirikiri-Spiel auf diesem Gerät, tippe auf „+ Spiel hinzufügen“ und wähle seinen Ordner aus.</string>
     <string name="open_failed">Dieses Spiel konnte nicht geöffnet werden.</string>
-    <string name="dev_note">• Hinzufügen: Tippe auf „+ Spiel hinzufügen“ und wähle den Ordner oder die .zip-, .rar- oder .7z-Datei des Spiels aus. Deine Originaldateien bleiben unverändert.\n• Spielen: Tippe auf ein Spiel. Auf seiner Seite findest du auch Spielstände, Favoriten und Symbol.\n• Löschen: Halte ein Spiel gedrückt. Seine Spielstände in Wolfrium werden mitgelöscht.\n• Beim Spielen: „Menü“ öffnet Tempo, Anzeige und Steuerung.\n• PC-Spielstände: Vorerst lassen sich nur die von WOLF-2-Spielen importieren.</string>
     <string name="importing">Spiel wird importiert</string>
     <string name="ready">Importiert</string>
     <string name="import_scan">Ordner wird gelesen…</string>
@@ -48,7 +46,6 @@
     <string name="import_again_question">Diese Spiele wurden bereits importiert. Möchtest du sie erneut importieren?</string>
     <string name="import_again_yes">Neu importieren</string>
     <string name="import_again_new">Nur neue</string>
-    <string name="import_changed">Die Spieldateien haben sich beim Import geändert. Warte, bis sie fertig kopiert sind, und importiere das Spiel erneut.</string>
     <string name="import_no_space">Nicht genug freier Speicherplatz: Etwa %1$d MB werden benötigt.</string>
     <string name="imported">WOLF %1$s · %2$d×%3$d</string>
     <string name="delete_game">%1$s löschen?</string>
@@ -56,7 +53,6 @@
     <string name="delete">Löschen</string>
     <string name="installed_apk">Installierte APK</string>
     <string name="welcome">Willkommen bei Wolfrium</string>
-    <string name="welcome_text">Tippe auf „+ Spiel hinzufügen“ und wähle den Ordner deines Spiels oder seine .zip-, .rar- oder .7z-Datei aus.\n\nWeitere Tipps findest du über den Button „?“.</string>
     <string name="select_all">Alle</string>
     <string name="selected_count">%1$d gewählt</string>
     <string name="delete_games">Spiele löschen (%1$d)?</string>

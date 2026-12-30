@@ -6,6 +6,8 @@ final class FrameClock {
     private static final long SECOND = 1_000_000_000L;
     private long last = -1, balance;
     void reset() { last = -1; balance = 0; }
+    /** Part of the turn under way that the screen has not reached yet: 1 just after a turn, near 0 before the next. */
+    float behind() { return Math.min(1, Math.max(0, .5f - balance / (float) SECOND)); }
     int advance(long vsync, int multiplier) {
         if (last < 0) { last = vsync; return 0; }
         if (vsync <= last) return 0;

@@ -192,6 +192,7 @@ final class WolfText {
             // After a line break the line starts as high as the letters in force, except in a choice.
             float x = start, right = 0, maxSize = lines.isEmpty() || choice ? 0 : size, forcedMax = 0, room = 0; // room: biggest \\f or \\m of the line, which counts once something follows
             int i = 0;
+            java.util.regex.Matcher m = null; // one for the whole line
             while (i < line.length()) {
                 right = Math.max(right, x);
                 char ch = line.charAt(i);
@@ -201,7 +202,8 @@ final class WolfText {
                     i += 3; continue;
                 }
                 if (ch == '\\' && i + 1 < line.length()) {
-                    java.util.regex.Matcher m = codes.matcher(line).region(i, line.length());
+                    if (m == null) m = codes.matcher(line);
+                    m.region(i, line.length());
                     if (m.lookingAt()) {
                         String code = m.group(1), arg = m.group(2);
                         if (code.equalsIgnoreCase("font")) code = "font";

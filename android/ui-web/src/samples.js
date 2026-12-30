@@ -13,8 +13,11 @@ export const SAMPLES = {
       { title: 'Elige el motor gráfico', items: [
         { id: 'native', icon: 'play', label: 'Wolfrium', detail: 'Nativo · Tus partidas' },
         { id: 'retrom', icon: 'fast', label: 'Retrom', detail: 'Web · Más lento, sin partidas' } ] },
-      { title: 'Mis saves', items: [
-        { id: 'save:Save/SaveData01.sav', icon: 'save', label: 'Partida 1', detail: 'SaveData01.sav' },
+      { title: 'Mis saves', select: { prefix: 'save:', answer: 'deletesaves', count: '%1$d seleccionadas', all: 'Todas', delete: 'Borrar', cancel: 'Cancelar', marked: [] }, items: [
+        { id: 'save:Save/SaveData01.sav', icon: 'save', label: 'Partida 1', detail: '29 dic 2026, 23:10' },
+        { id: 'save:Save/SaveData02.sav', icon: 'save', label: 'Partida 2', detail: '29 dic 2026, 23:14' },
+        { id: 'save:Save/SaveData03.sav', icon: 'save', label: 'Partida 3', detail: '29 dic 2026, 23:40' },
+        { id: 'save:Save/System.sav', icon: 'save', label: 'Datos del sistema', detail: '29 dic 2026, 23:41' },
         { id: 'importsave', icon: 'folder', label: 'Importar partida' } ] },
       { items: [ { id: 'reimport', icon: 'refresh', label: 'Reimportar' }, { id: 'cover', icon: 'brush', label: 'Cambiar icono' } ] },
     ],

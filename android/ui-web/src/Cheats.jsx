@@ -153,7 +153,7 @@ export default function Cheats({ spec, open, close, reply }) {
             leadingIcon={searchIcon} fieldClassName="h-11 rounded-xl" />
           <div className="cheat-results" ref={scroller}>
             {spec.status && <p role="status" className="mb-2 text-sm font-medium text-ink">{spec.status}</p>}
-            {spec.error ? <p role="alert">{spec.error}</p> : <>
+            {spec.loading ? <p role="status" className="cheat-count">{t('Cargando…', 'Loading…')}</p> : spec.error ? <p role="alert">{spec.error}</p> : <>
               <p className="cheat-count">{filtered.length} {t('resultados', 'results')}</p>
               {filtered.slice(0,limit).map(it => (
                 <button className="game-setting game-setting-label" key={it.id} onClick={() => { setField(it); setView('edit'); }}>

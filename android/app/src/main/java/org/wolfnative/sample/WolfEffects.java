@@ -48,9 +48,10 @@ final class WolfEffects {
      * out: ceil(A*q/d), back: floor(A*(d-q)/d), q = 1..d. The last swing goes to +, earlier ones alternate. 0 times = none.
      * Returns the offset {x, y}.
      */
+    private static final int[] STILL = {0, 0}; // only read
     static int[] shake(int ax, int ay, int duration, int times, long elapsed) {
         int d = Math.max(1, duration);
-        if (times <= 0 || elapsed < 1 || elapsed > 2L * d * times) return new int[]{0, 0};
+        if (times <= 0 || elapsed < 1 || elapsed > 2L * d * times) return STILL;
         long i = elapsed - 1;
         int swing = (int) (i / (2L * d)), q = (int) (i % (2L * d)) + 1;
         int sign = (times - 1 - swing) % 2 == 0 ? 1 : -1;

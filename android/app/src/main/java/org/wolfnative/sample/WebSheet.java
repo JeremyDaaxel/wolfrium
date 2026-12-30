@@ -102,6 +102,13 @@ public final class WebSheet {
         run("document.documentElement.lang=" + JSONObject.quote(AppLanguage.code()) + ";WolfUI.show(Object.assign(JSON.parse(" + quoted + ")," + state + "))");
     }
 
+    /** The rest of a screen shown with `loading`: it stays as it is, open, and takes these contents. Nothing if it was closed or replaced. */
+    public void fill(int shown, String quoted) {
+        if (shown == token && handler != null) run("WolfUI.fill(" + shown + ",JSON.parse(" + quoted + "))");
+    }
+    /** The screen that is up now, for {@link #fill}. */
+    public int shown() { return token; }
+
     public void hide() { if (isShowing()) run("WolfUI.hide()"); }
     public void toast(String text) {
         view.setVisibility(View.VISIBLE);
@@ -130,6 +137,7 @@ public final class WebSheet {
         try {
             JSONObject a = new JSONObject(json);
             if (a.optInt("token") != token) return; // an answer from a screen already replaced
+            if ("__held".equals(a.optString("id"))) { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); return; }
             Answer h = handler;
             boolean closed = a.optBoolean("closed");
             int shown = token;

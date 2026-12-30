@@ -90,6 +90,13 @@ function App() {
           if (current.current === spec && !closing.current) setOpenBoth(true);
         }));
       },
+      // The contents of a screen shown with `loading`: same token, so it is the same screen and does not come in again.
+      fill(shown, spec) {
+        if (!current.current || token.current !== shown || closing.current) return;
+        const { token: mine, theme, systemDark: dark } = current.current;
+        current.current = { ...spec, token: mine, theme, systemDark: dark };
+        setScreen(current.current);
+      },
       hide() { if (current.current) { closing.current = false; close(null); } },
       // Android back button: dismiss when allowed; returns whether a screen was up.
       back() {
