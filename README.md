@@ -41,6 +41,14 @@ Get the APK from [**Releases**](https://github.com/JeremyDaaxel/wolfrium/release
 
 ## Screenshots
 
+In a game: touch controls, the settings panel (speed, display, controls) and cheats.
+
+<p align="center">
+  <img src="assets/wolfrium-gameplay.jpg" alt="A WOLF RPG game running on Android with Wolfrium: touch gamepad, in-game settings and cheats" width="100%">
+</p>
+
+The app: start screen, game library, game page and settings.
+
 <p align="center">
   <img src="assets/wolfrium-screenshots.jpg" alt="Wolfrium on Android: start screen, game library, game page with its saves, and settings" width="100%">
 </p>
