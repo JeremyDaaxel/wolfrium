@@ -43,7 +43,7 @@
   "inLanguage": "es",
   "operatingSystem": "Android 8.0+",
   "applicationCategory": "GameApplication",
-  "softwareVersion": "0.3.0-beta.1",
+  "softwareVersion": "0.8.0-beta",
   "url": "https://jeremydaaxel.github.io/wolfrium/es/",
   "downloadUrl": "https://github.com/JeremyDaaxel/wolfrium/releases/latest",
   "image": "https://jeremydaaxel.github.io/wolfrium/img/og.jpg",
@@ -73,7 +73,7 @@
       "name": "¿Cómo juego títulos de WOLF RPG en Android?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Instala el APK, copia la carpeta del juego a tu teléfono y pulsa «+ Abrir carpeta» en Wolfrium para añadirla a tu biblioteca."
+        "text": "Instala el APK, copia el juego a tu teléfono y pulsa «Añadir juego» en Wolfrium para añadirlo a tu biblioteca."
       }
     },
     {
@@ -89,7 +89,7 @@
       "name": "¿Wolfrium funciona con WOLF RPG Editor 3 y WOLF RPG Pro?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "En parte. Las versiones 1 y 2 tienen mayor compatibilidad. El soporte para la versión 3 y Pro sigue en desarrollo."
+        "text": "Sí, con muchos. Las versiones 1 y 2 tienen el mejor soporte, y algunos juegos de la 3 y Pro aún pueden mostrar diferencias."
       }
     },
     {
@@ -97,7 +97,7 @@
       "name": "¿Wolfrium reproduce juegos de RPG Maker?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "No. Wolfrium solo reproduce juegos hechos con WOLF RPG Editor (ウディタ)."
+        "text": "No. Wolfrium reproduce juegos hechos con WOLF RPG Editor (ウディタ) y, en fase inicial, juegos de Kirikiri."
       }
     },
     {
@@ -113,7 +113,7 @@
       "name": "¿Es gratis?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Sí. Puedes descargar el APK gratis desde la sección Releases de GitHub."
+        "text": "Sí. El APK es gratis en la sección Releases de GitHub, y el código es abierto con licencia MIT."
       }
     }
   ]
@@ -268,14 +268,14 @@
   <main id="main">
     <div class="intro">
       <div class="pitch">
-        <a class="version" href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">Beta 0.3.0 <svg class="icon chevron-right" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
+        <a class="version" href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">Beta 0.8.0 <svg class="icon chevron-right" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
         <h1><span>Juega WOLF RPG</span><br><span>en</span> <em>Android</em></h1>
         <p class="description"><span>Wolfrium es un reproductor nativo de WOLF RPG Editor para Android. Abre la carpeta de tu juego y juega sin emular Windows.</span></p>
         <div class="actions">
           <a class="download" href="https://github.com/JeremyDaaxel/wolfrium/releases/latest"><svg class="icon download-icon" aria-hidden="true"><use href="#i-download"/></svg><span>Descargar APK</span></a>
           <a class="guide glass" href="#how"><svg class="icon book-open" aria-hidden="true"><use href="#i-book-open"/></svg><span>Cómo jugar</span></a>
         </div>
-        <div class="platform"><svg class="icon smartphone" aria-hidden="true"><use href="#i-smartphone"/></svg> Android 8.0+ <i></i><span>Gratis</span><i></i><span>Inglés y español</span></div>
+        <div class="platform"><svg class="icon smartphone" aria-hidden="true"><use href="#i-smartphone"/></svg> Android 8.0+ <i></i><span>Gratis</span><i></i><span>12 idiomas</span></div>
       </div>
       <div class="gallery" role="group" aria-label="Ilustraciones de Wolfrium">
         <div class="deck" aria-hidden="true">
@@ -340,14 +340,14 @@
     <section class="split" id="compat">
       <div>
         <h2><span>Compatibilidad</span></h2>
-        <p><span>Wolfrium está en beta. Comparamos los juegos con el reproductor original de PC para detectar diferencias.</span></p>
+        <p><span>Wolfrium está en beta. Su comportamiento se comprueba con el reproductor original de PC, versión por versión.</span></p>
         <a href="https://github.com/JeremyDaaxel/wolfrium/issues"><span>Reportar un problema</span> <svg class="icon arrow-up-right" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
       </div>
       <div class="versions">
-        <div><h3>WOLF RPG Editor 1 &amp; 2</h3><span class="status good"><span>Mayor compatibilidad</span></span>
-          <p><span>Ya puedes jugar muchos títulos, aunque algunos todavía tienen errores.</span></p></div>
-        <div><h3>WOLF RPG Editor 3 &amp; Pro</h3><span class="status"><span>En desarrollo</span></span>
-          <p><span>Algunos juegos funcionan, pero pueden faltar efectos o producirse problemas de rendimiento y bloqueos.</span></p></div>
+        <div><h3>WOLF RPG Editor 1 &amp; 2</h3><span class="status good"><span>Muy buen soporte</span></span>
+          <p><span>Las versiones con mejor soporte. También sirven tus partidas de PC.</span></p></div>
+        <div><h3>WOLF RPG Editor 3 &amp; Pro</h3><span class="status"><span>Buen soporte</span></span>
+          <p><span>Mucho más cerca del reproductor de PC desde la 0.8.0. Algunos juegos aún pueden mostrar diferencias.</span></p></div>
       </div>
     </section>
     <section class="split" id="how">
@@ -357,8 +357,8 @@
       </div>
       <ol>
         <li><h3><span>Instala Wolfrium</span></h3><p><span>Descarga el APK de la sección Releases de GitHub y ábrelo en tu teléfono Android.</span></p></li>
-        <li><h3><span>Copia tu juego</span></h3><p><span>Pasa la carpeta completa del juego a tu teléfono. Si es un ZIP, descomprímelo primero.</span></p></li>
-        <li><h3><span>Abre la carpeta</span></h3><p><span>Pulsa «+ Abrir carpeta» en Wolfrium, elige la carpeta e inicia el juego desde tu biblioteca.</span></p></li>
+        <li><h3><span>Copia tu juego</span></h3><p><span>Pasa el juego a tu teléfono: la carpeta completa, o su .zip, .rar o .7z.</span></p></li>
+        <li><h3><span>Añade el juego</span></h3><p><span>Pulsa «Añadir juego» en Wolfrium, elige la carpeta o el archivo e inicia el juego desde tu biblioteca.</span></p></li>
       </ol>
     </section>
     <section id="why" class="split">
@@ -379,17 +379,17 @@
       <div><h2><span>Preguntas frecuentes</span></h2></div>
       <div>
         <details><summary><span>¿Cómo juego títulos de WOLF RPG en Android?</span></summary>
-          <p><span>Instala el APK, copia la carpeta del juego a tu teléfono y pulsa «+ Abrir carpeta» en Wolfrium para añadirla a tu biblioteca.</span></p></details>
+          <p><span>Instala el APK, copia el juego a tu teléfono y pulsa «Añadir juego» en Wolfrium para añadirlo a tu biblioteca.</span></p></details>
         <details><summary><span>¿Hay un emulador de WOLF RPG para Android?</span></summary>
           <p><span>Wolfrium reproduce juegos de WOLF RPG Editor de forma nativa en Android. Lee los archivos directamente sin emular Windows. El rendimiento depende del juego y del dispositivo.</span></p></details>
         <details><summary><span>¿Wolfrium funciona con WOLF RPG Editor 3 y WOLF RPG Pro?</span></summary>
-          <p><span>En parte. Las versiones 1 y 2 tienen mayor compatibilidad. El soporte para la versión 3 y Pro sigue en desarrollo.</span></p></details>
+          <p><span>Sí, con muchos. Las versiones 1 y 2 tienen el mejor soporte, y algunos juegos de la 3 y Pro aún pueden mostrar diferencias.</span></p></details>
         <details><summary><span>¿Wolfrium reproduce juegos de RPG Maker?</span></summary>
-          <p><span>No. Wolfrium solo reproduce juegos hechos con WOLF RPG Editor (ウディタ).</span></p></details>
+          <p><span>No. Wolfrium reproduce juegos hechos con WOLF RPG Editor (ウディタ) y, en fase inicial, juegos de Kirikiri.</span></p></details>
         <details><summary><span>¿Qué pasa con mis partidas?</span></summary>
           <p><span>Wolfrium guarda las partidas de cada juego por separado. Usa el sistema de guardado del juego para conservar tu progreso.</span></p></details>
         <details><summary><span>¿Es gratis?</span></summary>
-          <p><span>Sí. Puedes descargar el APK gratis desde la sección Releases de GitHub.</span></p></details>
+          <p><span>Sí. El APK es gratis en la sección Releases de GitHub, y el código es abierto con licencia MIT.</span></p></details>
         <details id="es"><summary><span>¿La app está en español?</span></summary>
           <p>Sí. La app viene en inglés: entra en <b>Settings › Language</b> y elige <b>Español</b>. <a href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">Descargar APK</a></p></details>
       </div>

@@ -43,7 +43,7 @@
   "inLanguage": "ja",
   "operatingSystem": "Android 8.0+",
   "applicationCategory": "GameApplication",
-  "softwareVersion": "0.3.0-beta.1",
+  "softwareVersion": "0.8.0-beta",
   "url": "https://jeremydaaxel.github.io/wolfrium/ja/",
   "downloadUrl": "https://github.com/JeremyDaaxel/wolfrium/releases/latest",
   "image": "https://jeremydaaxel.github.io/wolfrium/img/og.jpg",
@@ -73,7 +73,7 @@
       "name": "ウディタのゲームを Android で遊ぶには？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "APK をインストールし、ゲームのフォルダをスマホにコピーして、Wolfrium の「+ Open folder」でライブラリに追加します。"
+        "text": "APK をインストールし、ゲームをスマホにコピーして、Wolfrium の「Add game」でライブラリに追加します。"
       }
     },
     {
@@ -89,7 +89,7 @@
       "name": "WOLF RPGエディター3 や WOLF RPG Pro のゲームにも対応していますか？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "一部対応です。バージョン1・2が最もよく動きます。3 と Pro への対応は開発中です。"
+        "text": "はい、多くのゲームが動きます。最もよく対応しているのはバージョン1・2で、3 と Pro の一部のゲームではまだ違いが出ることがあります。"
       }
     },
     {
@@ -97,7 +97,7 @@
       "name": "RPGツクールのゲームは遊べますか？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "いいえ。Wolfrium はウディタ（WOLF RPGエディター）製のゲーム専用です。"
+        "text": "いいえ。Wolfrium はウディタ（WOLF RPGエディター）製のゲーム専用です。吉里吉里のゲームにも試験的に対応しています。"
       }
     },
     {
@@ -113,7 +113,7 @@
       "name": "無料ですか？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "はい。GitHub の Releases から無料で APK をダウンロードできます。"
+        "text": "はい。APK は GitHub の Releases から無料でダウンロードできます。ソースコードも MIT ライセンスで公開しています。"
       }
     }
   ]
@@ -268,14 +268,14 @@
   <main id="main">
     <div class="intro">
       <div class="pitch">
-        <a class="version" href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">Beta 0.3.0 <svg class="icon chevron-right" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
+        <a class="version" href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">Beta 0.8.0 <svg class="icon chevron-right" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
         <h1><span>ウディタのゲームを</span><br><em>Android</em><span>で遊ぼう</span></h1>
         <p class="description"><span>Wolfrium は Android 向けのウディタ（WOLF RPGエディター）専用プレイヤーです。ゲームのフォルダを開くだけで、Windows をエミュレートせずに遊べます。</span></p>
         <div class="actions">
           <a class="download" href="https://github.com/JeremyDaaxel/wolfrium/releases/latest"><svg class="icon download-icon" aria-hidden="true"><use href="#i-download"/></svg><span>APKをダウンロード</span></a>
           <a class="guide glass" href="#how"><svg class="icon book-open" aria-hidden="true"><use href="#i-book-open"/></svg><span>遊び方</span></a>
         </div>
-        <div class="platform"><svg class="icon smartphone" aria-hidden="true"><use href="#i-smartphone"/></svg> Android 8.0+ <i></i><span>無料</span><i></i><span>英語・スペイン語</span></div>
+        <div class="platform"><svg class="icon smartphone" aria-hidden="true"><use href="#i-smartphone"/></svg> Android 8.0+ <i></i><span>無料</span><i></i><span>12言語対応</span></div>
       </div>
       <div class="gallery" role="group" aria-label="Wolfrium のイラスト">
         <div class="deck" aria-hidden="true">
@@ -340,14 +340,14 @@
     <section class="split" id="compat">
       <div>
         <h2><span>対応状況</span></h2>
-        <p><span>Wolfrium はベータ版です。PC版の Game.exe と動作を比べて、違いを一つずつ直しています。</span></p>
+        <p><span>Wolfrium はベータ版です。PC版の本家プレイヤーの動作と、バージョンごとに照らし合わせて確認しています。</span></p>
         <a href="https://github.com/JeremyDaaxel/wolfrium/issues"><span>不具合を報告</span> <svg class="icon arrow-up-right" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
       </div>
       <div class="versions">
-        <div><h3>WOLF RPG Editor 1 &amp; 2</h3><span class="status good"><span>対応良好</span></span>
-          <p><span>多くのゲームが遊べますが、まだ不具合が残るものもあります。</span></p></div>
-        <div><h3>WOLF RPG Editor 3 &amp; Pro</h3><span class="status"><span>開発中</span></span>
-          <p><span>動くゲームもありますが、演出の欠け・処理落ち・フリーズが起きることがあります。</span></p></div>
+        <div><h3>WOLF RPG Editor 1 &amp; 2</h3><span class="status good"><span>とても良好</span></span>
+          <p><span>最もよく対応しているバージョンです。PC版のセーブデータも使えます。</span></p></div>
+        <div><h3>WOLF RPG Editor 3 &amp; Pro</h3><span class="status"><span>良好</span></span>
+          <p><span>0.8.0 で PC版の動作に大きく近づきました。一部のゲームではまだ違いが出ることがあります。</span></p></div>
       </div>
     </section>
     <section class="split" id="how">
@@ -357,8 +357,8 @@
       </div>
       <ol>
         <li><h3><span>Wolfrium をインストール</span></h3><p><span>GitHub の Releases から APK をダウンロードし、Android スマホで開きます。</span></p></li>
-        <li><h3><span>ゲームをコピー</span></h3><p><span>ゲームのフォルダを丸ごとスマホに転送します。ZIP の場合は先に解凍してください。</span></p></li>
-        <li><h3><span>フォルダを開く</span></h3><p><span>Wolfrium で「+ Open folder」をタップしてフォルダを選び、ライブラリからゲームを起動します。</span></p></li>
+        <li><h3><span>ゲームをコピー</span></h3><p><span>ゲームをスマホに転送します。フォルダごとでも、.zip・.rar・.7z のままでも大丈夫です。</span></p></li>
+        <li><h3><span>ゲームを追加</span></h3><p><span>Wolfrium で「Add game」をタップし、フォルダか圧縮ファイルを選んで、ライブラリから起動します。</span></p></li>
       </ol>
     </section>
     <section id="why" class="split">
@@ -379,19 +379,19 @@
       <div><h2><span>よくある質問</span></h2></div>
       <div>
         <details><summary><span>ウディタのゲームを Android で遊ぶには？</span></summary>
-          <p><span>APK をインストールし、ゲームのフォルダをスマホにコピーして、Wolfrium の「+ Open folder」でライブラリに追加します。</span></p></details>
+          <p><span>APK をインストールし、ゲームをスマホにコピーして、Wolfrium の「Add game」でライブラリに追加します。</span></p></details>
         <details><summary><span>Android 用のウディタ エミュレーターはありますか？</span></summary>
           <p><span>Wolfrium は Android 上でウディタ製ゲームをネイティブに動かします。ゲームのファイルを直接読み込むので、Windows エミュレーターは不要です。フレームレートはゲームや端末によって変わります。</span></p></details>
         <details><summary><span>WOLF RPGエディター3 や WOLF RPG Pro のゲームにも対応していますか？</span></summary>
-          <p><span>一部対応です。バージョン1・2が最もよく動きます。3 と Pro への対応は開発中です。</span></p></details>
+          <p><span>はい、多くのゲームが動きます。最もよく対応しているのはバージョン1・2で、3 と Pro の一部のゲームではまだ違いが出ることがあります。</span></p></details>
         <details><summary><span>RPGツクールのゲームは遊べますか？</span></summary>
-          <p><span>いいえ。Wolfrium はウディタ（WOLF RPGエディター）製のゲーム専用です。</span></p></details>
+          <p><span>いいえ。Wolfrium はウディタ（WOLF RPGエディター）製のゲーム専用です。吉里吉里のゲームにも試験的に対応しています。</span></p></details>
         <details><summary><span>セーブデータはどうなりますか？</span></summary>
           <p><span>セーブはゲームごとに別々に保存されます。進行状況はゲーム内のセーブ機能で保存してください。</span></p></details>
         <details><summary><span>無料ですか？</span></summary>
-          <p><span>はい。GitHub の Releases から無料で APK をダウンロードできます。</span></p></details>
+          <p><span>はい。APK は GitHub の Releases から無料でダウンロードできます。ソースコードも MIT ライセンスで公開しています。</span></p></details>
         <details id="es"><summary><span>アプリは日本語表示に対応していますか？</span></summary>
-          <p>アプリのメニューは英語とスペイン語です（日本語表示は今後対応予定）。ゲーム内の日本語はそのまま表示されます。<a href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">APKをダウンロード</a></p></details>
+          <p>はい。アプリの <b>Settings › Language</b> で <b>日本語</b> を選べます。ゲーム内の日本語もそのまま表示されます。<a href="https://github.com/JeremyDaaxel/wolfrium/releases/latest">APKをダウンロード</a></p></details>
       </div>
     </section>
   </main>
