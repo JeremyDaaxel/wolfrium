@@ -36,8 +36,8 @@ Get the APK from [**Releases**](https://github.com/JeremyDaaxel/wolfrium/release
 
 | WOLF RPG Editor version | Status |
 |---|---|
-| **WOLF 1.x / 2.x** | 🟢 Very good. The best supported versions |
-| **WOLF 3.x** | 🟢 Good, and much closer to the PC player since 0.8.0 |
+| **WOLF 1.x / 2.x** | 🟢 Very good |
+| **WOLF 3.x** | 🟢 Very good, on par with WOLF 1 and 2 |
 | **WOLF RPG Pro** | 🟢 Good: encrypted Pro games open directly. Pro's own map filters are not supported yet |
 
 What the engine covers:
@@ -127,7 +127,7 @@ Where to start in the engine: `Interpreter.java` (event commands), `MainActivity
 Not exactly. It does not emulate Windows: it is a native player that reads the game's data and runs it.
 
 **Does it work with WOLF RPG Editor 3 and WOLF RPG Pro games?**
-Yes, many of them. Some may still show differences.
+Yes. WOLF 3 is supported as well as WOLF 1 and 2, and encrypted Pro games open directly. As with any version, some games may still show differences.
 
 **Does it work with RPG Maker games?**
 No. Only WOLF RPG Editor (ウディタ / WOLF RPGエディター) and Kirikiri games.
