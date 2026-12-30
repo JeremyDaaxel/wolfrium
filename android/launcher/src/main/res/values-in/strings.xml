@@ -17,13 +17,13 @@
     <string name="import_fonts">Impor font (TTF, OTF, TTC)</string>
     <string name="fonts_result">Font tersedia untuk semua game saat dibuka kembali (%1$d dari %2$d file).</string>
     <string name="about">Tentang Wolfrium</string>
-    <string name="about_text">Mesin Android native untuk game WOLF RPG Editor dan Kirikiri. Versi 0.8.0 (beta).\n\nKredit:\n• UberWolf © 2023 Sinflower, MIT\n• Pengarsip DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 dengan pembatasan unRAR\n• Ikon Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Komponen BoardUI, MIT\n• Font Inter, SIL OFL\n\nTidak berafiliasi dengan SmokingWOLF, pembuat WOLF RPG Editor.</string>
+    <string name="about_text">Mesin Android native untuk game WOLF RPG Editor dan Kirikiri. Versi 1.0.2.\n\nKredit:\n• UberWolf © 2023 Sinflower, MIT\n• Pengarsip DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 dengan pembatasan unRAR\n• Ikon Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Komponen BoardUI, MIT\n• Font Inter, SIL OFL\n\nTidak berafiliasi dengan SmokingWOLF, pembuat WOLF RPG Editor.</string>
     <string name="ok">Oke</string>
     <string name="cancel">Batal</string>
     <string name="no_results">Tidak ada game yang cocok dengan pencarian Anda.</string>
     <string name="open_game">Buka %1$s</string>
     <string name="status_complete">TAMAT</string>
-    <string name="beta_engine">Beta · mesin %1$s</string>
+    <string name="beta_engine">Mesin %1$s</string>
     <string name="unknown_game_version">Versi tidak diketahui</string>
     <string name="refresh">Muat ulang daftar</string>
     <string name="empty">Belum ada game. Ekstrak game WOLF RPG atau Kirikiri di perangkat ini, ketuk “+ Tambah game”, lalu pilih foldernya.</string>

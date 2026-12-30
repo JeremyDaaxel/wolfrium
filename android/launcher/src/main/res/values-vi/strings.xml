@@ -17,13 +17,13 @@
     <string name="import_fonts">Nhập phông chữ (TTF, OTF, TTC)</string>
     <string name="fonts_result">Phông chữ dùng được cho mọi game khi mở lại (%1$d/%2$d tệp).</string>
     <string name="about">Giới thiệu về Wolfrium</string>
-    <string name="about_text">Engine Android native cho game WOLF RPG Editor và Kirikiri. Phiên bản 0.8.0 (beta).\n\nGhi công:\n• UberWolf © 2023 Sinflower, MIT\n• Trình lưu trữ DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 kèm hạn chế của unRAR\n• Biểu tượng Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Thành phần BoardUI, MIT\n• Phông chữ Inter, SIL OFL\n\nKhông liên kết với SmokingWOLF, tác giả của WOLF RPG Editor.</string>
+    <string name="about_text">Engine Android native cho game WOLF RPG Editor và Kirikiri. Phiên bản 1.0.2.\n\nGhi công:\n• UberWolf © 2023 Sinflower, MIT\n• Trình lưu trữ DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 kèm hạn chế của unRAR\n• Biểu tượng Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Thành phần BoardUI, MIT\n• Phông chữ Inter, SIL OFL\n\nKhông liên kết với SmokingWOLF, tác giả của WOLF RPG Editor.</string>
     <string name="ok">OK</string>
     <string name="cancel">Hủy</string>
     <string name="no_results">Không có game nào khớp với tìm kiếm.</string>
     <string name="open_game">Mở %1$s</string>
     <string name="status_complete">HOÀN THÀNH</string>
-    <string name="beta_engine">Beta · engine %1$s</string>
+    <string name="beta_engine">Engine %1$s</string>
     <string name="unknown_game_version">Phiên bản không xác định</string>
     <string name="refresh">Làm mới danh sách</string>
     <string name="empty">Chưa có game nào. Hãy giải nén một game WOLF RPG hoặc Kirikiri trên thiết bị này, nhấn “+ Thêm game” rồi chọn thư mục của game.</string>

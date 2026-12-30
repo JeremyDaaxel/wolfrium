@@ -17,13 +17,13 @@
     <string name="import_fonts">フォントをインポート（TTF、OTF、TTC）</string>
     <string name="fonts_result">フォントは、ゲームを開き直すとすべてのゲームで使えます（%2$d個中%1$d個のファイル）。</string>
     <string name="about">Wolfriumについて</string>
-    <string name="about_text">WOLF RPG Editor製・吉里吉里製ゲーム用のAndroidネイティブエンジン。バージョン0.8.0（ベータ版）。\n\nクレジット:\n• UberWolf © 2023 Sinflower, MIT\n• DX Library アーカイバ © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1（unRARの制限付き）\n• Streamline Flex アイコン, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI コンポーネント, MIT\n• Inter フォント, SIL OFL\n\nWOLF RPG Editorの作者SmokingWOLF氏とは関係ありません。</string>
+    <string name="about_text">WOLF RPG Editor製・吉里吉里製ゲーム用のAndroidネイティブエンジン。バージョン1.0.2。\n\nクレジット:\n• UberWolf © 2023 Sinflower, MIT\n• DX Library アーカイバ © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1（unRARの制限付き）\n• Streamline Flex アイコン, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI コンポーネント, MIT\n• Inter フォント, SIL OFL\n\nWOLF RPG Editorの作者SmokingWOLF氏とは関係ありません。</string>
     <string name="ok">OK</string>
     <string name="cancel">キャンセル</string>
     <string name="no_results">検索に一致するゲームはありません。</string>
     <string name="open_game">%1$sを開く</string>
     <string name="status_complete">クリア済み</string>
-    <string name="beta_engine">ベータ版 · エンジン %1$s</string>
+    <string name="beta_engine">エンジン %1$s</string>
     <string name="unknown_game_version">バージョン不明</string>
     <string name="refresh">リストを更新</string>
     <string name="empty">ゲームはまだありません。この端末でWOLF RPGまたは吉里吉里のゲームを解凍し、「+ ゲームを追加」をタップしてフォルダを選択してください。</string>

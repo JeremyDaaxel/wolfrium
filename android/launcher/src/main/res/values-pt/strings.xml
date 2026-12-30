@@ -17,13 +17,13 @@
     <string name="import_fonts">Importar fontes (TTF, OTF, TTC)</string>
     <string name="fonts_result">Fontes disponíveis para todos os jogos ao reabri-los (arquivos: %1$d de %2$d).</string>
     <string name="about">Sobre o Wolfrium</string>
-    <string name="about_text">Motor nativo de Android para jogos do WOLF RPG Editor e do Kirikiri. Versão 0.8.0 (beta).\n\nCréditos:\n• UberWolf © 2023 Sinflower, MIT\n• Arquivador da DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 com a restrição do unRAR\n• Ícones Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Componentes BoardUI, MIT\n• Fonte Inter, SIL OFL\n\nSem vínculo com SmokingWOLF, criador do WOLF RPG Editor.</string>
+    <string name="about_text">Motor nativo de Android para jogos do WOLF RPG Editor e do Kirikiri. Versão 1.0.2.\n\nCréditos:\n• UberWolf © 2023 Sinflower, MIT\n• Arquivador da DX Library © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 com a restrição do unRAR\n• Ícones Streamline Flex, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• Componentes BoardUI, MIT\n• Fonte Inter, SIL OFL\n\nSem vínculo com SmokingWOLF, criador do WOLF RPG Editor.</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancelar</string>
     <string name="no_results">Nenhum jogo corresponde à busca.</string>
     <string name="open_game">Abrir %1$s</string>
     <string name="status_complete">CONCLUÍDO</string>
-    <string name="beta_engine">Beta · motor %1$s</string>
+    <string name="beta_engine">Motor %1$s</string>
     <string name="unknown_game_version">Versão desconhecida</string>
     <string name="refresh">Atualizar lista</string>
     <string name="empty">Ainda não há jogos. Descompacte um jogo do WOLF RPG ou do Kirikiri neste dispositivo, toque em “+ Adicionar jogo” e escolha a pasta dele.</string>

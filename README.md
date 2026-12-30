@@ -55,10 +55,12 @@ What the engine covers:
 
 Different versions of the player behave differently, and Wolfrium follows the version each game was made with. Its behaviour is checked against the original PC player with small test projects.
 
-Known gaps: videos used as pictures, and the map filters of WOLF RPG Pro. Wolfrium is still a **beta**: if a game behaves differently than on PC, please [open an issue](https://github.com/JeremyDaaxel/wolfrium/issues).
+Known gaps: videos used as pictures, and the map filters of WOLF RPG Pro. Some games may still show differences: if one behaves differently than on PC, please [open an issue](https://github.com/JeremyDaaxel/wolfrium/issues).
 
 ## Features
 
+- **Fully native for Android.** Games do not run in a browser or a web view: the engine draws directly on your phone, so they run at a high, smooth frame rate.
+- **Tested with more than 100 games.**
 - Game library with covers, favorites, list or grid view, search and sorting.
 - Add games from a folder or straight from a `.zip`, `.rar` or `.7z`.
 - Touch gamepad you can move, resize or hide. Keyboard and gamepad support.

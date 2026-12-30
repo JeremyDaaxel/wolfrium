@@ -18,7 +18,7 @@
     <string name="import_fonts">Import fonts (TTF, OTF, TTC)</string>
     <string name="fonts_result">Fonts available to all games when reopened (%1$d of %2$d files).</string>
     <string name="about">About Wolfrium</string>
-    <string name="about_text">Native Android engine for WOLF RPG Editor and Kirikiri games. Version 0.8.0 (beta).\n\nCredits:\n• UberWolf © 2023 Sinflower, MIT\n• DX Library archiver © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 with the unRAR restriction\n• Streamline Flex icons, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI components, MIT\n• Inter font, SIL OFL\n\nNot affiliated with SmokingWOLF, creator of WOLF RPG Editor.</string>
+    <string name="about_text">Native Android engine for WOLF RPG Editor and Kirikiri games. Version 1.0.2.\n\nCredits:\n• UberWolf © 2023 Sinflower, MIT\n• DX Library archiver © Takumi Yamada\n• 7-Zip-JBinding (7-Zip 16.02), LGPL 2.1 with the unRAR restriction\n• Streamline Flex icons, CC BY 4.0\n• Circle Flags © HatScripts, MIT\n• BoardUI components, MIT\n• Inter font, SIL OFL\n\nNot affiliated with SmokingWOLF, creator of WOLF RPG Editor.</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="no_notifications">No notifications yet</string>
@@ -27,7 +27,7 @@
     <string name="open_game">Open %1$s</string>
     <string name="native_engine">WOLF Native</string>
     <string name="status_complete">COMPLETED</string>
-    <string name="beta_engine">Beta · engine %1$s</string>
+    <string name="beta_engine">Engine %1$s</string>
     <string name="unknown_game_version">Unknown version</string>
     <string name="refresh">Refresh list</string>
     <string name="empty">No games yet. Unzip a WOLF RPG or Kirikiri game on this device, tap “+ Add game” and choose its folder.</string>
