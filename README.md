@@ -39,6 +39,12 @@ Kirikiri (`.xp3`) games are supported too, as an early beta.
 
 Get the APK from [**Releases**](https://github.com/JeremyDaaxel/wolfrium/releases/latest). Install it over your current version: your games and saves are kept.
 
+## Screenshots
+
+<p align="center">
+  <img src="assets/wolfrium-screenshots.jpg" alt="Wolfrium on Android: start screen, game library, game page with its saves, and settings" width="100%">
+</p>
+
 ## WOLF RPG support
 
 | WOLF RPG Editor version | Status |
