@@ -13,11 +13,15 @@ android {
         applicationId 'org.wolfnative.library'
         minSdk 26
         targetSdk 35
-        versionCode 8
-        versionName '0.3.0-beta.1'
+        versionCode 35
+        versionName '0.8.0-beta'
+        // 7-Zip-JBinding ships native code for four ABIs; phones only need the ARM ones.
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
     // The game engine is built in from the engine module's sources (one engine for per-game APKs and Wolfrium).
     sourceSets { main { java.srcDirs += '../app/src/main/java'; assets.srcDirs += '../engine-assets' } }
+    // Kirikiri games: another engine (android/kirikiri), whose native library is built apart (kirikiri/android/motor/compilar.sh).
+    sourceSets { main { java.srcDirs += ['../kirikiri/java', '../kirikiri/comun']; assets.srcDirs += '../kirikiri/assets'; jniLibs.srcDirs += '../kirikiri/jniLibs' } }
     signingConfigs {
         if (signing.storeFile) release {
             storeFile file(signing.storeFile); storePassword signing.storePassword
@@ -26,7 +30,17 @@ android {
     }
     // Release is not debuggable, so ART compiles the engine. Debuggable builds run the interpreter loop in
     // ART's slow interpreter: Aika's gallery drew 18 fps.
-    buildTypes { release { signingConfig signing.storeFile ? signingConfigs.release : signingConfigs.debug; minifyEnabled false } }
+    buildTypes { release { signingConfig signing.storeFile ? signingConfigs.release : signingConfigs.debug
+        // R8: shrinks and renames the code; keep rules (web bridge) in proguard-rules.pro.
+        minifyEnabled true; shrinkResources true
+        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }
+    // Compressed native libraries (7-Zip): a much smaller APK; Android unpacks them once at install.
+    packaging { jniLibs { useLegacyPackaging true } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+    implementation files('../kirikiri/libs/sdl3.jar') // SDL 3.4.4, zlib license
+    // .rar (RAR4/RAR5) and .7z import: 7-Zip 16.02 through JNI. LGPL-2.1 with the unRAR restriction.
+    implementation 'com.sorrowblue.sevenzipjbinding:7-Zip-JBinding-4Android:16.02-2.03.1'
 }
 tasks.named('preBuild').configure { dependsOn rootProject.tasks.named('buildWolfUi') }

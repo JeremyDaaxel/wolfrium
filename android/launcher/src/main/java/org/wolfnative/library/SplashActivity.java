@@ -28,6 +28,7 @@ public final class SplashActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        org.wolfnative.sample.ErrorLog.install(this);
         // Own light/dark themes: the phone's forced dark mode (Honor HwForceDarkManager) must not repaint our views;
         // it blanked Wolfrium's fox in the library while scrolling.
         if (android.os.Build.VERSION.SDK_INT >= 29) getWindow().getDecorView().setForceDarkAllowed(false);
@@ -42,7 +43,7 @@ public final class SplashActivity extends Activity {
         wordmark.setImageResource(R.drawable.wolficontext);
         wordmark.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int width = Math.round(300 * getResources().getDisplayMetrics().density);
-        int height = Math.round(width * 180f / 631f);
+        int height = Math.round(width * 213f / 676f);
         root.addView(wordmark, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
         setContentView(root);
         handler.postDelayed(openLibrary, 700);

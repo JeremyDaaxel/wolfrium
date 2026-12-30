@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Add: a disc with a plus cut out. Tinted in code. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="14" android:viewportHeight="14">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M7 .6a6.4 6.4 0 1 0 0 12.8a6.4 6.4 0 0 0 0-12.8zM6.1 4.2a.9.9 0 0 1 1.8 0v1.9h1.9a.9.9 0 0 1 0 1.8H7.9v1.9a.9.9 0 0 1-1.8 0V7.9H4.2a.9.9 0 0 1 0-1.8h1.9z" />
+</vector>

@@ -1,0 +1,2733 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0bea869..afca860 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -80,8 +80,13 @@ krkrz_merge_vcpkg_manifest(
+         "movie-player:glew"
+         "movie-player:glfw3"
+ )
++if(ANDROID AND EXISTS "/path/to/wolfrium/kirikiri/android/vcpkg/vcpkg.json")
++    # Wolfrium: la lista de bibliotecas de Android es la nuestra (kirikiri/android/vcpkg), tambien al reconfigurar
++    set(VCPKG_MANIFEST_DIR "/path/to/wolfrium/kirikiri/android/vcpkg" CACHE PATH "" FORCE)
++else()
+ set(VCPKG_MANIFEST_DIR "${CMAKE_BINARY_DIR}" CACHE PATH
+     "vcpkg manifest directory (merged manifest written by krkrz_merge_vcpkg_manifest)" FORCE)
++endif()
+ 
+ project(${PROJECT_NAME} VERSION ${PROJECT_VERSION})
+ krkrz_msvc_english_output()
+@@ -1413,6 +1418,10 @@ target_link_libraries( ${EXENAME} PRIVATE
+ 	$<$<AND:$<PLATFORM_ID:Windows>,$<BOOL:${KRKRZ_DESKTOP}>>:shell32>   # TVPExecuteProgram: ShellExecuteW (App Paths 解決)。 デスクトップのみ
+ 	$<$<PLATFORM_ID:Linux>:${CMAKE_DL_LIBS}>   # dlopen (プラグイン、fontconfig)
+ )
++if(KRKRZ_FFMPEG_DIR)   # Wolfrium: solo sus cabeceras; las bibliotecas se abren al necesitarlas (FfmpegMoviePlayer.cpp)
++	target_compile_definitions(${EXENAME} PRIVATE KRKRZ_FFMPEG __STDC_CONSTANT_MACROS)
++	target_include_directories(${EXENAME} PRIVATE ${KRKRZ_FFMPEG_DIR} external/movie-player/extlibs/libyuv/include)
++endif()
+ 
+ # 外枠 (iOS など) がターゲット定義ディレクトリ内で処理したいこと
+ # (POST_BUILD コマンドなど add_custom_command(TARGET) は同一ディレクトリ限定) 用のフック。
+diff --git a/common/base/ScriptMgnIntf.cpp b/common/base/ScriptMgnIntf.cpp
+index fff8f96..a1d8df9 100644
+--- a/common/base/ScriptMgnIntf.cpp
++++ b/common/base/ScriptMgnIntf.cpp
+@@ -127,6 +127,8 @@ class tTVPTJSGCCallback : public tTVPCompactEventCallbackIntf
+ //---------------------------------------------------------------------------
+ // TVPInitScriptEngine
+ //---------------------------------------------------------------------------
++extern bool TVPDefaultHoldAlpha; // LayerIntf.cpp
++namespace TJS { extern bool TJSClassVarKeepsNativeProp; } // tjsInterCodeExec.cpp
+ static bool TVPScriptEngineInit = false;
+ void TVPInitScriptEngine()
+ {
+@@ -167,6 +169,10 @@ void TVPInitScriptEngine()
+ 		}
+ 	}
+ 
++	// Wolfrium: opciones de compatibilidad de Kirikiri 2 que este motor no leia
++	if(TVPGetCommandLine(TJS_W("-wolfvarnativa"), &val)) TJSClassVarKeepsNativeProp = true;
++	if(TVPGetCommandLine(TJS_W("-holdalpha"), &val)) TVPDefaultHoldAlpha = ttstr(val) == TJS_W("true") || ttstr(val) == TJS_W("yes");
++
+ 	// Set debug mode
+ 	if(TVPGetCommandLine(TJS_W("-debug"), &val) )
+ 	{
+diff --git a/common/tjs2/tjsInterCodeExec.cpp b/common/tjs2/tjsInterCodeExec.cpp
+index ca80723..0dc709c 100644
+--- a/common/tjs2/tjsInterCodeExec.cpp
++++ b/common/tjs2/tjsInterCodeExec.cpp
+@@ -1007,6 +1007,16 @@ void tTJSInterCodeContext::ThrowScriptException(tTJSVariant &val,
+ 	TJS_eTJSScriptException(msg, this, srcpos, val);
+ }
+ //---------------------------------------------------------------------------
++// Wolfrium: opcion -wolfvarnativa, para juegos hechos con un Kirikiri 2 antiguo
++bool TJSClassVarKeepsNativeProp = false;
++static bool TJSHasNativeProp(iTJSDispatch2 *o, const tjs_char *name)
++{
++	tTJSVariant v;
++	if(!o || TJS_FAILED(o->PropGet(TJS_MEMBERMUSTEXIST | TJS_IGNOREPROP, name, NULL, &v, o)) || v.Type() != tvtObject) return false;
++	iTJSDispatch2 *p = v.AsObjectNoAddRef();
++	return p && p->IsInstanceOf(0, NULL, NULL, TJS_W("NativeProperty"), p) == TJS_S_TRUE;
++}
++//---------------------------------------------------------------------------
+ tjs_int tTJSInterCodeContext::ExecuteCode(tTJSVariant *ra_org, tjs_int startip,
+ 	tTJSVariant **args, tjs_int numargs, tTJSVariant *result)
+ {
+@@ -1349,6 +1359,9 @@ tjs_int tTJSInterCodeContext::ExecuteCode(tTJSVariant *ra_org, tjs_int startip,
+ 				break;
+ 
+ 			case VM_SPDS:
++				if(TJSClassVarKeepsNativeProp && ContextType == ctClass && TJS_GET_VM_REG(ra, code[3]).Type() == tvtVoid &&
++					TJSHasNativeProp(ra[-1].AsObjectNoAddRef(), TJS_GET_VM_REG_ADDR(DataArea, code[2])->GetString()))
++					{ code += 4; break; } // Wolfrium: en Kirikiri 2 antiguo "var face;" no tapa Layer.face
+ 				SetPropertyDirect(ra, code, TJS_MEMBERENSURE|TJS_IGNOREPROP);
+ 				code += 4;
+ 				break;
+diff --git a/common/tjs2/tjsNative.cpp b/common/tjs2/tjsNative.cpp
+index 0244c41..58c8df0 100644
+--- a/common/tjs2/tjsNative.cpp
++++ b/common/tjs2/tjsNative.cpp
+@@ -207,6 +207,7 @@ tTJSNativeClassProperty::IsInstanceOf(tjs_uint32 flag,
+ 	if(membername == NULL)
+ 	{
+ 		if(!TJS_strcmp(classname, TJS_W("Property"))) return TJS_S_TRUE;
++		if(!TJS_strcmp(classname, TJS_W("NativeProperty"))) return TJS_S_TRUE; // Wolfrium
+ 	}
+ 
+ 	return inherited::IsInstanceOf(flag, membername, hint, classname, objthis);
+diff --git a/common/tjs2/tjsSnprintf.cpp b/common/tjs2/tjsSnprintf.cpp
+index d499ee4..1624cfc 100644
+--- a/common/tjs2/tjsSnprintf.cpp
++++ b/common/tjs2/tjsSnprintf.cpp
+@@ -517,7 +517,7 @@ fmtint(tjs_char *buffer, size_t *currlen, size_t maxlen,
+ {
+ 	int signvalue = 0;
+ 	tjs_uint64 uvalue;
+-	tjs_char convert[20];
++	tjs_char convert[24];
+ 	int place = 0;
+ 	int spadlen = 0; /* amount to space pad */
+ 	int zpadlen = 0; /* amount to zero pad */
+@@ -547,8 +547,8 @@ fmtint(tjs_char *buffer, size_t *currlen, size_t maxlen,
+ 			(caps? TJS_W("0123456789ABCDEF"):TJS_W("0123456789abcdef"))
+ 			[uvalue % (unsigned)base  ];
+ 		uvalue = (uvalue / (unsigned)base );
+-	} while(uvalue && (place < 20));
+-	if (place == 20) place--;
++	} while(uvalue && (place < 23));
++	if (place == 23) place--;
+ 	convert[place] = 0;
+ 
+ 	zpadlen = max - place;
+diff --git a/common/tjs2/tjsString.cpp b/common/tjs2/tjsString.cpp
+index ffc8779..95cf67d 100644
+--- a/common/tjs2/tjsString.cpp
++++ b/common/tjs2/tjsString.cpp
+@@ -63,7 +63,7 @@ tjs_char * tTJSString::InternalIndepend()
+ //---------------------------------------------------------------------------
+ tjs_int64 tTJSString::AsInteger() const
+ {
+-	return Ptr->ToInteger();
++	return Ptr ? Ptr->ToInteger() : 0;
+ }
+ //---------------------------------------------------------------------------
+ void tTJSString::Replace(const tTJSString &from, const tTJSString &to, bool forall)
+diff --git a/common/tjs2/tjsVariant.cpp b/common/tjs2/tjsVariant.cpp
+index 6a04a8b..f643afe 100644
+--- a/common/tjs2/tjsVariant.cpp
++++ b/common/tjs2/tjsVariant.cpp
+@@ -919,7 +919,9 @@ void tTJSVariant::operator |= (const tTJSVariant &rhs)
+ void tTJSVariant::increment(void)
+ {
+ 	if(vt == tvtString)
+-		String->ToNumber(*this);
++	{
++		if(String) String->ToNumber(*this); else *this = (tjs_int)0;
++	}
+ 
+ 	if(vt == tvtReal)
+ 	{
+@@ -937,7 +939,9 @@ void tTJSVariant::increment(void)
+ void tTJSVariant::decrement(void)
+ {
+ 	if(vt == tvtString)
+-		String->ToNumber(*this);
++	{
++		if(String) String->ToNumber(*this); else *this = (tjs_int)0;
++	}
+ 
+ 	if(vt == tvtReal)
+ 	{
+diff --git a/common/tjs2/tjsVariant.h b/common/tjs2/tjsVariant.h
+index 36a039f..cfef623 100644
+--- a/common/tjs2/tjsVariant.h
++++ b/common/tjs2/tjsVariant.h
+@@ -863,7 +863,7 @@ public:
+ 		{
+ 		case tvtVoid:    return 0;
+ 		case tvtObject:  TJSThrowVariantConvertError(*this, tvtInteger);
+-		case tvtString:  return String->ToInteger();
++		case tvtString:  return String ? String->ToInteger() : 0; // Wolfrium: "" se guarda como puntero nulo
+ 		case tvtInteger: return Integer;
+ 		case tvtReal:    TJSSetFPUE(); return (tTVInteger)Real;
+ 		case tvtOctet:   TJSThrowVariantConvertError(*this, tvtInteger);
+@@ -877,7 +877,7 @@ public:
+ 		{
+ 		case tvtVoid:    targ = (tjs_int)0; return;
+ 		case tvtObject:  TJSThrowVariantConvertError(*this, tvtInteger, tvtReal);
+-		case tvtString:  String->ToNumber(targ); return;
++		case tvtString:  if(String) String->ToNumber(targ); else targ = (tjs_int)0; return;
+ 		case tvtInteger: targ = Integer; return;
+ 		case tvtReal:    TJSSetFPUE(); targ = Real; return;
+ 		case tvtOctet:   TJSThrowVariantConvertError(*this, tvtInteger, tvtReal);
+@@ -928,7 +928,7 @@ public:
+ 		{
+ 		case tvtVoid:    return 0;
+ 		case tvtObject:  TJSThrowVariantConvertError(*this, tvtReal);
+-		case tvtString:  return String->ToReal();
++		case tvtString:  return String ? String->ToReal() : 0;
+ 		case tvtInteger: return (tTVReal)Integer;
+ 		case tvtReal:    return Real;
+ 		case tvtOctet:   TJSThrowVariantConvertError(*this, tvtReal);
+@@ -1140,6 +1140,7 @@ public:
+ 
+ 		if(vt==tvtString)
+ 		{
++			if(!String) return (tjs_int)0;
+ 			tTJSVariant val;
+ 			String->ToNumber(val);
+ 			return val;
+diff --git a/common/visual/FreeType.cpp b/common/visual/FreeType.cpp
+index 97ef65f..ad54202 100644
+--- a/common/visual/FreeType.cpp
++++ b/common/visual/FreeType.cpp
+@@ -498,6 +498,11 @@ tBaseFreeTypeFace* tTVPFreeTypeFaceList::GetFace( const tjs_string& facename, tj
+ 		FontInfo* font = i->second;
+ 		return new tGenericFreeTypeFace( font->path, facename, font->index );
+ 	}
++	// Wolfrium: si no hay archivo propio de negrita o cursiva se usa el normal, como con
++	// faces_; LoadGlyphSlotFromCharcode ya engrosa o inclina la letra.
++	for( FontInfo* font : systemfaces_ ) {
++		if( font->facename == facename ) return new tGenericFreeTypeFace( font->path, facename, font->index );
++	}
+ 
+ 	return nullptr;
+ }
+@@ -509,7 +514,8 @@ tBaseFreeTypeFace* tTVPFreeTypeFaceList::GetDefaultFace() const {
+ 		// 文字を描けないので選ばない (内蔵フォントはファイル名順に読むため先頭に来る)
+ 		FontInfo* font = systemfaces_[0];
+ 		for( FontInfo* f : systemfaces_ ) {
+-			if( f->facename != TJS_W("elements_basic") ) { font = f; break; }
++			// Wolfrium: el nombre completo es "elements_basic Regular"
++			if( f->facename.compare( 0, 14, TJS_W("elements_basic") ) != 0 ) { font = f; break; }
+ 		}
+ 		return new tGenericFreeTypeFace( font->path, font->facename, font->index );
+ 	}
+diff --git a/common/visual/GraphicsLoadThread.cpp b/common/visual/GraphicsLoadThread.cpp
+index e040f78..cbd6c85 100644
+--- a/common/visual/GraphicsLoadThread.cpp
++++ b/common/visual/GraphicsLoadThread.cpp
+@@ -211,7 +211,7 @@ void tTVPAsyncImageLoader::HandleLoadedImage() {
+ 				cmd->bmp_->SetSizeAndImageBuffer( cmd->dest_->w, cmd->dest_->h, cmd->dest_->buf );
+ 				cmd->dest_->buf = NULL;
+ 				// 読込み完了時にもキャッシュチェック(非同期なので完了前に読み込まれている可能性あり)
+-				if( TVPHasImageCache( path, glmNormal, 0, 0, TVP_clNone ) == false ) {
++				if( TVPHasImageCache( path, glmNormal, 0, 0, TVP_clNone ) == false && !TVPHasProvinceOrMask( path ) ) { // Wolfrium: la cache la quiere con ellas
+ 					TVPPushGraphicCache( path, cmd->bmp_->GetBitmap(), cmd->dest_->MetaInfo );
+ 					cmd->dest_->MetaInfo = NULL;
+ 				} else {
+@@ -434,6 +434,7 @@ void tTVPAsyncImageLoader::PrefetchRequest( const ttstr &name )
+ 
+ 	// 既にキャッシュ済みなら何もしない
+ 	if( TVPHasImageCache( nname, glmNormal, 0, 0, TVP_clNone ) ) return;
++	if( TVPHasProvinceOrMask( name ) ) return; // Wolfrium: aqui solo se lee la imagen; con zonas o transparencia, al pedirla
+ 
+ 	// 既に進行中ならスキップ (loadAsync 経路の InFlight ともここで重複検出)
+ 	{
+diff --git a/common/visual/GraphicsLoaderIntf.cpp b/common/visual/GraphicsLoaderIntf.cpp
+index 3fe965b..f5b513d 100644
+--- a/common/visual/GraphicsLoaderIntf.cpp
++++ b/common/visual/GraphicsLoaderIntf.cpp
+@@ -1856,10 +1856,24 @@ bool TVPHasImageCache( const ttstr& nname, tTVPGraphicLoadMode mode, tjs_uint dw
+ 	return false;
+ }
+ //---------------------------------------------------------------------------
++// Wolfrium: como el Kirikiri original, imagen_p son sus zonas de clic (los menus con .ma) e imagen_m su transparencia. La
++// configuracion de wamsoft las apaga. Se buscan con el nombre que pide el juego: el archivo ya resuelto puede estar en un
++// parche.xp3 y ellas en otro.
++#undef TVP_DONT_AUTOLOAD_PROVINCE
++#undef TVP_DONT_AUTOLOAD_MASK
++bool TVPHasProvinceOrMask(const ttstr &pedido)
++{
++	ttstr base = TVPNormalizeStorageName(pedido);
++	base = ttstr(base, base.GetLen() - TVPExtractStorageExt(base).GetLen());
++	tTJSHashTable<ttstr, tTVPGraphicHandlerType>::tIterator i;
++	for(i = TVPGraphicType.Hash.GetFirst(); !i.IsNull(); i++)
++		if(TVPIsExistentStorage(base + TJS_W("_p") + i.GetKey()) || TVPIsExistentStorage(base + TJS_W("_m") + i.GetKey())) return true;
++	return false;
++}
+ static bool TVPInternalLoadGraphic(tTVPBaseBitmap *dest, const ttstr &_name,
+ 	tjs_uint32 keyidx, tjs_uint desw, tjs_int desh, std::vector<tTVPGraphicMetaInfoPair> * * MetaInfo,
+ 		tTVPGraphicLoadMode mode, ttstr *provincename, bool unpadding=false,
+-		ttstr *resolvedname=nullptr)
++		ttstr *resolvedname=nullptr, const ttstr &pedido=ttstr())
+ {
+ 	// name must be normalized.
+ 	// if "provincename" is non-null, this function set it to province storage
+@@ -1970,11 +1984,15 @@ static bool TVPInternalLoadGraphic(tTVPBaseBitmap *dest, const ttstr &_name,
+ 
+ 	if(mode != glmNormal) return true;
+ 
++	// Wolfrium: de aqui en adelante, el nombre pedido
++	const ttstr junto = pedido.IsEmpty() ? _name : TVPNormalizeStorageName(pedido);
++	namelen = junto.GetLen(); ext = TVPExtractStorageExt(junto); extlen = ext.GetLen();
++
+ #ifndef TVP_DONT_AUTOLOAD_PROVINCE
+ 	if(provincename)
+ 	{
+ 		// set province name
+-		*provincename = ttstr(_name, namelen-extlen) + TJS_W("_p");
++		*provincename = ttstr(junto, namelen-extlen) + TJS_W("_p");
+ 
+ 		// search extensions
+ 		tTJSHashTable<ttstr, tTVPGraphicHandlerType>::tIterator i;
+@@ -2005,7 +2023,7 @@ static bool TVPInternalLoadGraphic(tTVPBaseBitmap *dest, const ttstr &_name,
+ 	// mask image handling ( addding _m suffix with the filename )
+ 	while(true)
+ 	{
+-		name = ttstr(_name, namelen-extlen) + TJS_W("_m") + ext;
++		name = ttstr(junto, namelen-extlen) + TJS_W("_m") + ext;
+ 		if(ext.IsEmpty())
+ 		{
+ 			// missing extension
+@@ -2170,7 +2188,7 @@ void TVPLoadGraphic(tTVPBaseBitmap *dest, const ttstr &name, tjs_int32 keyidx,
+ 	std::vector<tTVPGraphicMetaInfoPair> * mi = NULL;
+ 	try
+ 	{
+-		TVPInternalLoadGraphic(dest, nname, keyidx, desw, desh, &mi, mode, &pn, unpadding, &resolved_name);
++		TVPInternalLoadGraphic(dest, nname, keyidx, desw, desh, &mi, mode, &pn, unpadding, &resolved_name, name);
+ 
+ 		if(provincename) *provincename = pn;
+ 		if(metainfo)
+diff --git a/common/visual/GraphicsLoaderIntf.h b/common/visual/GraphicsLoaderIntf.h
+index 1a56b14..b2d708a 100644
+--- a/common/visual/GraphicsLoaderIntf.h
++++ b/common/visual/GraphicsLoaderIntf.h
+@@ -505,6 +505,7 @@ extern tTVPGraphicHandlerType* TVPGetGraphicLoadHandler( const ttstr& ext );
+ extern bool TVPCheckImageCache( const ttstr& nname, tTVPBaseBitmap* dest,
+ 	tTVPGraphicLoadMode mode, tjs_uint dw, tjs_uint dh, tjs_int32 keyidx,
+ 	iTJSDispatch2** metainfo );
++extern bool TVPHasProvinceOrMask( const ttstr& pedido ); // Wolfrium
+ extern bool TVPHasImageCache( const ttstr& nname, tTVPGraphicLoadMode mode,
+ 	tjs_uint dw, tjs_uint dh, tjs_int32 keyidx );
+ extern void TVPLoadImageHeader( const ttstr & storagename, iTJSDispatch2** dic );
+diff --git a/common/visual/LayerBitmapIntf.cpp b/common/visual/LayerBitmapIntf.cpp
+index 022d17e..9c8a8cf 100644
+--- a/common/visual/LayerBitmapIntf.cpp
++++ b/common/visual/LayerBitmapIntf.cpp
+@@ -1878,6 +1878,7 @@ void tTVPBaseBitmap::TVPDoBiLinearStretchLoop(
+ 	}
+ }
+ 
++extern tjs_int TVPWolfVersion; // Wolfrium: SysInitImpl.cpp
+ //---------------------------------------------------------------------------
+ bool tTVPBaseBitmap::StretchBlt(tTVPRect cliprect,
+ 		tTVPRect destrect, const tTVPBaseBitmap *ref,
+@@ -1925,6 +1926,10 @@ bool tTVPBaseBitmap::StretchBlt(tTVPRect cliprect,
+ 	if(cr.right > w) cr.right = w;
+ 	if(cr.bottom > h) cr.bottom = h;
+ 
++	// Wolfrium: Kirikiri 2 solo suaviza asi las copias directas; el resto va por el camino rapido (medido en 2.31)
++	if( TVPWolfVersion >= 2000 && type >= stLinear && !(method == bmCopy && opa == 255 && !hda) )
++		{ type = stFastLinear; mode = (tTVPBBStretchType)((mode & ~stTypeMask) | stFastLinear); }
++
+ 	//--- check mode and other conditions
+ 	if( type >= stLinear )
+ 	{
+diff --git a/common/visual/LayerManager.cpp b/common/visual/LayerManager.cpp
+index ee9c126..35740cd 100644
+--- a/common/visual/LayerManager.cpp
++++ b/common/visual/LayerManager.cpp
+@@ -361,6 +361,8 @@ void tTVPLayerManager::PrimaryMouseDown(tjs_int x, tjs_int y, tTVPMouseButton mb
+ 		ReleaseCaptureCalled = false;
+ 		l->FireMouseDown(x, y, mb, flags);
+ 		bool no_capture = ReleaseCaptureCalled;
++		// Wolfrium: tocar otra vez el cuadro de texto vuelve a pedir el teclado
++		if(l == FocusedLayer && l->ImeMode != ::imDisable) SetImeModeOf(l);
+ 
+ 		if(CaptureOwner != l)
+ 		{
+@@ -988,6 +990,17 @@ void tTVPLayerManager::NotifyAttentionStateChanged(tTJSNI_BaseLayer *from)
+ void tTVPLayerManager::SetImeModeOf(tTJSNI_BaseLayer *layer)
+ {
+ 	if(!LayerTreeOwner) return;
++#ifndef TVP_WIN32_DESKTOP
++	// Wolfrium: antes de pedir el teclado, donde se escribe: el pie de la primera linea del cuadro (o del cursor, si el juego lo dice)
++	if(layer->ImeMode != ::imDisable)
++	{
++		tjs_int x = 0, y = 0;
++		if(layer->UseAttention) x = layer->AttentionLeft, y = layer->AttentionTop;
++		if(tTVPBaseBitmap *bmp = layer->GetMainImage()) y += abs((int)bmp->GetFont().Height);
++		layer->ToPrimaryCoordinates(x, y);
++		LayerTreeOwner->SetAttentionPoint(this, layer, x, y);
++	}
++#endif
+ 	LayerTreeOwner->SetImeMode(this, layer->ImeMode);
+ }
+ //---------------------------------------------------------------------------
+diff --git a/common/visual/MoviePlayer.h b/common/visual/MoviePlayer.h
+index 481b1c7..c7356d2 100644
+--- a/common/visual/MoviePlayer.h
++++ b/common/visual/MoviePlayer.h
+@@ -38,6 +38,8 @@ public:
+   virtual double FrameRate() const { return 0.0; }
+   virtual bool IsPlaying() const  = 0;
+   virtual bool Loop() const  = 0;
++  // Wolfrium: ha llegado al final (no es lo mismo que "aun no ha arrancado", que tampoco es IsPlaying)
++  virtual bool IsFinished() const { return false; }
+ 
+   // --------------------------------------------------------------------
+ 
+diff --git a/common/visual/TransIntf.cpp b/common/visual/TransIntf.cpp
+index aa31a3f..d5b87e9 100644
+--- a/common/visual/TransIntf.cpp
++++ b/common/visual/TransIntf.cpp
+@@ -350,6 +350,12 @@ iTVPTransHandlerProvider * TVPFindTransHandlerProvider(const ttstr &name)
+ 
+ 	tTVPTransHandlerProviderHolder *holder =
+ 		TVPTransHandlerProviders.Find(name);
++	if(!holder)
++	{
++		// Wolfrium: es de una DLL del juego que no tenemos. Se funde una imagen en la otra en vez de parar el juego
++		holder = TVPTransHandlerProviders.Find(TJS_W("crossfade"));
++		if(holder) TVPAddImportantLog(ttstr(TJS_W("WolfKiri: transicion desconocida, se hace como crossfade: ")) + name);
++	}
+ 	if(!holder)
+ 		TVPThrowExceptionMessage(TVPCannotFindTransHander, name);
+ 
+diff --git a/common/visual/WindowIntf.cpp b/common/visual/WindowIntf.cpp
+index a378ceb..f30fa92 100644
+--- a/common/visual/WindowIntf.cpp
++++ b/common/visual/WindowIntf.cpp
+@@ -373,6 +373,12 @@ void tTJSNI_BaseWindow::FireOnActivate(bool activate_or_deactivate)
+ //---------------------------------------------------------------------------
+ void tTJSNI_BaseWindow::SetDrawDeviceObject(const tTJSVariant & val)
+ {
++	// Wolfrium: un dispositivo sin parte nativa (los de Kirikiri 2 y Steam) no puede dibujar: se conserva el que hay
++	if(val.Type() == tvtObject)
++	{
++		tTJSVariant n;
++		if(TJS_SUCCEEDED(val.AsObjectClosureNoAddRef().PropGet(0, TJS_W("interface"), NULL, &n, NULL)) && (n.Type() == tvtVoid || (n.Type() == tvtInteger && !(tjs_int64)n))) return;
++	}
+ 	// invalidate existing draw device
+ 	if(DrawDeviceObject.Type() == tvtObject)
+ 		DrawDeviceObject.AsObjectClosureNoAddRef().Invalidate(0, NULL, NULL, DrawDeviceObject.AsObjectNoAddRef());
+@@ -1419,6 +1425,15 @@ TJS_BEGIN_NATIVE_METHOD_DECL(/*func. name*/setPos) // not setPosition
+ }
+ TJS_END_NATIVE_METHOD_DECL(/*func. name*/setPos)
+ //----------------------------------------------------------------------
++TJS_BEGIN_NATIVE_METHOD_DECL(/*func. name*/setLayerPos) // Wolfrium: [quake] de KAG3
++{
++	TJS_GET_NATIVE_INSTANCE(/*var. name*/_this, /*var. type*/tTJSNI_Window);
++	if(numparams < 2) return TJS_E_BADPARAMCOUNT;
++	if(_this->GetForm()) _this->GetForm()->PonCapa(*param[0], *param[1]);
++	return TJS_S_OK;
++}
++TJS_END_NATIVE_METHOD_DECL(/*func. name*/setLayerPos)
++//----------------------------------------------------------------------
+ #ifdef USE_OBSOLETE_FUNCTIONS
+ TJS_BEGIN_NATIVE_METHOD_DECL(/*func. name*/setLayerPos) // not setLayerPosition
+ {
+@@ -2051,6 +2066,23 @@ TJS_BEGIN_NATIVE_PROP_DECL(focusable)
+ }
+ TJS_END_NATIVE_PROP_DECL(focusable)
+ //----------------------------------------------------------------------
++// Wolfrium: posicion de la imagen dentro de la ventana, como en Kirikiri 2
++#define WOLF_CAPA(nombre, pon) \
++TJS_BEGIN_NATIVE_PROP_DECL(nombre) \
++{ \
++	TJS_BEGIN_NATIVE_PROP_GETTER \
++	{ TJS_GET_NATIVE_INSTANCE(_this, tTJSNI_Window); TTVPWindowForm *f = _this->GetForm(); *result = f ? (pon) : 0; return TJS_S_OK; } \
++	TJS_END_NATIVE_PROP_GETTER \
++	TJS_BEGIN_NATIVE_PROP_SETTER \
++	{ TJS_GET_NATIVE_INSTANCE(_this, tTJSNI_Window); TTVPWindowForm *f = _this->GetForm(); if(f) WOLF_PON_##nombre; return TJS_S_OK; } \
++	TJS_END_NATIVE_PROP_SETTER \
++} \
++TJS_END_NATIVE_PROP_DECL(nombre)
++#define WOLF_PON_layerLeft f->PonCapa(*param, f->CapaY)
++#define WOLF_PON_layerTop f->PonCapa(f->CapaX, *param)
++WOLF_CAPA(layerLeft, f->CapaX)
++WOLF_CAPA(layerTop, f->CapaY)
++//----------------------------------------------------------------------
+ #ifdef USE_OBSOLETE_FUNCTIONS
+ TJS_BEGIN_NATIVE_PROP_DECL(layerLeft)
+ {
+diff --git a/common/visual/gl/blend_function.cpp b/common/visual/gl/blend_function.cpp
+index 0df854f..f9276d9 100644
+--- a/common/visual/gl/blend_function.cpp
++++ b/common/visual/gl/blend_function.cpp
+@@ -627,3 +627,155 @@ void TVPGL_C_Init() {
+ 	TVPPsInitTable();
+ }
+ 
++//---------------------------------------------------------------------------
++// Wolfrium: la opacidad que deja cada mezcla, medida en Kirikiri 2 (tests/kirikiri/paridad/capas.tjs).
++// Unas conservan la del destino; otras la calculan como un cuarto canal. Va despues de elegir SSE2/AVX2/NEON
++// y se apoya en sus versiones _HDA, asi que vale igual en el PC y en el movil.
++typedef void (*tK2Blend)(tjs_uint32*, const tjs_uint32*, tjs_int);
++typedef void (*tK2BlendO)(tjs_uint32*, const tjs_uint32*, tjs_int, tjs_int);
++struct k2_mul    { static inline tjs_uint32 op(tjs_uint32 d, tjs_uint32 s, tjs_uint32 o) { s = 255 - ((255 - s) * o >> 8); return d * s >> 8; }
++                   static inline tjs_uint32 op(tjs_uint32 d, tjs_uint32 s) { return d * s >> 8; } };
++struct k2_screen { static inline tjs_uint32 op(tjs_uint32 d, tjs_uint32 s, tjs_uint32 o) { return 255 - ((255 - d) * (255 - (s * o >> 8)) >> 8); }
++                   static inline tjs_uint32 op(tjs_uint32 d, tjs_uint32 s) { return 255 - ((255 - d) * (255 - s) >> 8); } };
++struct k2_dodge5 { static inline tjs_uint32 op(tjs_uint32, tjs_uint32 s, tjs_uint32 o) { return s * (s * o >> 8) >> 8; }
++                   static inline tjs_uint32 op(tjs_uint32, tjs_uint32 s) { return s * s >> 8; } };
++template<typename Op, tK2Blend* HDA> static void k2_blend(tjs_uint32* d, const tjs_uint32* s, tjs_int len) {
++	tjs_uint32 a[256];
++	for(; len > 0; d += 256, s += 256, len -= 256) {
++		const tjs_int n = len < 256 ? len : 256;
++		for(tjs_int i = 0; i < n; i++) a[i] = Op::op(d[i] >> 24, s[i] >> 24) << 24;
++		(*HDA)(d, s, n);
++		for(tjs_int i = 0; i < n; i++) d[i] = (d[i] & 0xffffff) | a[i];
++	}
++}
++template<typename Op, tK2BlendO* HDA> static void k2_blend_o(tjs_uint32* d, const tjs_uint32* s, tjs_int len, tjs_int o) {
++	tjs_uint32 a[256];
++	for(; len > 0; d += 256, s += 256, len -= 256) {
++		const tjs_int n = len < 256 ? len : 256;
++		for(tjs_int i = 0; i < n; i++) a[i] = Op::op(d[i] >> 24, s[i] >> 24, o) << 24;
++		(*HDA)(d, s, n, o);
++		for(tjs_int i = 0; i < n; i++) d[i] = (d[i] & 0xffffff) | a[i];
++	}
++}
++// ltAddAlpha: d - d*sa/256 + s, sin pasar de 255, en los cuatro canales
++static inline tjs_uint32 k2_addalpha(tjs_uint32 d, tjs_uint32 s) {
++	const tjs_uint32 a = s >> 24, l = d & 0xff00ff, h = (d >> 8) & 0xff00ff;
++	tjs_uint32 rl = l - ((l * a >> 8) & 0xff00ff) + (s & 0xff00ff), rh = h - ((h * a >> 8) & 0xff00ff) + ((s >> 8) & 0xff00ff);
++	const tjs_uint32 cl = rl & 0x1000100, ch = rh & 0x1000100;
++	rl = (rl | (cl - (cl >> 8))) & 0xff00ff; rh = (rh | (ch - (ch >> 8))) & 0xff00ff;
++	return rl | (rh << 8);
++}
++// Kirikiri 2 copia tal cual cada grupo alineado de cuatro puntos opacos; el Z los suma como los demas (tests/kirikiri/paridad/opaco.tjs)
++static inline bool k2_cuatro(const tjs_uint32* s) { return (s[0] & s[1] & s[2] & s[3]) >= 0xff000000u; }
++static inline bool k2_alineado(const tjs_uint32* d) { return (((size_t)d) & 15) == 0; }
++template<bool K2> static void k2_addalpha_blend(tjs_uint32* d, const tjs_uint32* s, tjs_int len) {
++	tjs_int i = 0, j = 0;
++	if(K2) {
++		while(j < len && !k2_alineado(d + j)) j++;
++		for(;;) {
++			while(len - j >= 4 && !k2_cuatro(s + j)) j += 4;
++			if(len - j < 4) break;
++			for(; i < j; i++) d[i] = k2_addalpha(d[i], s[i]);
++			while(len - j >= 4 && k2_cuatro(s + j)) j += 4;
++			memmove(d + i, s + i, (j - i) * sizeof(*d)); i = j;
++		}
++	}
++	for(; i < len; i++) d[i] = k2_addalpha(d[i], s[i]);
++}
++static void k2_addalpha_guarda(tjs_uint32* d, const tjs_uint32* s, tjs_int len) {
++	for(tjs_int i = 0; i < len; i++) d[i] = (d[i] & 0xff000000) | (k2_addalpha(d[i], s[i]) & 0xffffff);
++}
++static void k2_addalpha_blend_o(tjs_uint32* d, const tjs_uint32* s, tjs_int len, tjs_int o) {
++	for(tjs_int i = 0; i < len; i++) d[i] = k2_addalpha(d[i], (((s[i] & 0xff00ff) * o >> 8) & 0xff00ff) | (((s[i] >> 8) & 0xff00ff) * o & 0xff00ff00));
++}
++// Al mezclar, estirar o girar, la opacidad se mezcla como un cuarto canal
++static inline tjs_uint32 k2_mezcla(tjs_uint32 d, tjs_uint32 s, tjs_uint32 o) {
++	const tjs_uint32 l = d & 0xff00ff, h = (d >> 8) & 0xff00ff;
++	return ((l + ((((s & 0xff00ff) - l) * o) >> 8)) & 0xff00ff) | (((h + (((((s >> 8) & 0xff00ff) - h) * o) >> 8)) & 0xff00ff) << 8);
++}
++// ltAlpha: por tramos, que casi todo es opaco o transparente. Kirikiri 2 copia lo opaco; el Z lo mezcla con 255/256
++template<bool K2> static void k2_alfa(tjs_uint32* d, const tjs_uint32* s, tjs_int len) {
++	for(tjs_int i = 0; i < len; ) {
++		tjs_int j = i;
++		while(j < len && s[j] < 0x1000000u) j++;
++		i = j;
++		if(K2) {
++			while(j < len && s[j] >= 0xff000000u) j++;
++			if(j > i) { memmove(d + i, s + i, (j - i) * sizeof(*d)); i = j; continue; }
++		}
++		while(j < len && s[j] >= 0x1000000u && !(K2 && s[j] >= 0xff000000u)) j++;
++		for(; i < j; i++) d[i] = k2_mezcla(d[i], s[i], s[i] >> 24);
++	}
++}
++// Sobre una capa con opacidad propia: el color es el de siempre; cambian los grupos opacos y el redondeo de la opacidad
++static tK2Blend k2_alfa_d_color;
++static void k2_alfa_d(tjs_uint32* d, const tjs_uint32* s, tjs_int len) {
++	tjs_uint32 a[256];
++	tjs_int i = 0;
++	while(i < len && !k2_alineado(d + i)) i++;
++	if(i) k2_alfa_d_color(d, s, i);
++	while(len - i >= 4) {
++		if(k2_cuatro(s + i)) { memmove(d + i, s + i, 16); i += 4; continue; }
++		tjs_int n = 4;
++		while(n < 256 && len - i - n >= 4 && !k2_cuatro(s + i + n)) n += 4;
++		for(tjs_int k = 0; k < n; k++) a[k] = (255 - ((255 - (d[i + k] >> 24)) * (255 - (s[i + k] >> 24)) >> 8)) << 24;
++		k2_alfa_d_color(d + i, s + i, n);
++		for(tjs_int k = 0; k < n; k++) d[i + k] = (d[i + k] & 0xffffff) | a[k];
++		i += n;
++	}
++	if(i < len) k2_alfa_d_color(d + i, s + i, len - i);
++}
++static void k2_estira_const(tjs_uint32* d, tjs_int len, const tjs_uint32* s, tjs_int x, tjs_int px, tjs_int o) {
++	for(tjs_int i = 0; i < len; i++, x += px) d[i] = k2_mezcla(d[i], s[x >> 16], o);
++}
++static void k2_estira_alfa(tjs_uint32* d, tjs_int len, const tjs_uint32* s, tjs_int x, tjs_int px) {
++	for(tjs_int i = 0; i < len; i++, x += px) { const tjs_uint32 c = s[x >> 16]; d[i] = k2_mezcla(d[i], c, c >> 24); }
++}
++static inline tjs_uint32 k2_lee(const tjs_uint32* s, tjs_int x, tjs_int y, tjs_int linea) {
++	return *((const tjs_uint32*)((const tjs_uint8*)s + (y >> 16) * linea) + (x >> 16));
++}
++static void k2_gira_const(tjs_uint32* d, tjs_int len, const tjs_uint32* s, tjs_int x, tjs_int y, tjs_int px, tjs_int py, tjs_int linea, tjs_int o) {
++	for(tjs_int i = 0; i < len; i++, x += px, y += py) d[i] = k2_mezcla(d[i], k2_lee(s, x, y, linea), o);
++}
++static void k2_gira_alfa(tjs_uint32* d, tjs_int len, const tjs_uint32* s, tjs_int x, tjs_int y, tjs_int px, tjs_int py, tjs_int linea) {
++	for(tjs_int i = 0; i < len; i++, x += px, y += py) { const tjs_uint32 c = k2_lee(s, x, y, linea); d[i] = k2_mezcla(d[i], c, c >> 24); }
++}
++static void k2_estira_const_suave(tjs_uint32* d, tjs_int len, const tjs_uint32* s1, const tjs_uint32* s2, tjs_int by, tjs_int x, tjs_int px, tjs_int o) {
++	tjs_uint32 t[256];
++	for(; len > 0; d += 256, len -= 256, x += px * 256) {
++		const tjs_int n = len < 256 ? len : 256;
++		TVPInterpStretchCopy(t, n, s1, s2, by, x, px);
++		for(tjs_int i = 0; i < n; i++) d[i] = k2_mezcla(d[i], t[i], o);
++	}
++}
++static void k2_gira_const_suave(tjs_uint32* d, tjs_int len, const tjs_uint32* s, tjs_int x, tjs_int y, tjs_int px, tjs_int py, tjs_int linea, tjs_int o) {
++	tjs_uint32 t[256];
++	for(; len > 0; d += 256, len -= 256, x += px * 256, y += py * 256) {
++		const tjs_int n = len < 256 ? len : 256;
++		TVPInterpLinTransCopy(t, n, s, x, y, px, py, linea);
++		for(tjs_int i = 0; i < n; i++) d[i] = k2_mezcla(d[i], t[i], o);
++	}
++}
++void TVPGL_K2_Init() {
++	TVPAlphaBlend = k2_alfa<true>;                     TVPAlphaBlend_o = TVPAlphaBlend_HDA_o;
++	k2_alfa_d_color = TVPAlphaBlend_d;                 TVPAlphaBlend_d = k2_alfa_d;
++	TVPConstAlphaBlend = TVPConstAlphaBlend_HDA;
++	TVPPsSoftLightBlend = TVPPsSoftLightBlend_HDA;     TVPPsSoftLightBlend_o = TVPPsSoftLightBlend_HDA_o;
++	TVPPsColorDodgeBlend = TVPPsColorDodgeBlend_HDA;   TVPPsColorDodgeBlend_o = TVPPsColorDodgeBlend_HDA_o;
++	TVPPsColorBurnBlend = TVPPsColorBurnBlend_HDA;     TVPPsColorBurnBlend_o = TVPPsColorBurnBlend_HDA_o;
++	TVPMulBlend = k2_blend<k2_mul, &TVPMulBlend_HDA>;  TVPMulBlend_o = k2_blend_o<k2_mul, &TVPMulBlend_HDA_o>;
++	TVPScreenBlend = k2_blend<k2_screen, &TVPScreenBlend_HDA>; TVPScreenBlend_o = k2_blend_o<k2_screen, &TVPScreenBlend_HDA_o>;
++	TVPPsColorDodge5Blend = k2_blend<k2_dodge5, &TVPPsColorDodge5Blend_HDA>;
++	TVPPsColorDodge5Blend_o = k2_blend_o<k2_dodge5, &TVPPsColorDodge5Blend_HDA_o>;
++	TVPAdditiveAlphaBlend = k2_addalpha_blend<true>;  TVPAdditiveAlphaBlend_HDA = k2_addalpha_guarda;         TVPAdditiveAlphaBlend_o = k2_addalpha_blend_o;
++	TVPAdditiveAlphaBlend_a = k2_addalpha_blend<true>;
++	TVPStretchConstAlphaBlend = k2_estira_const;       TVPLinTransConstAlphaBlend = k2_gira_const;
++	TVPStretchAlphaBlend = k2_estira_alfa;             TVPLinTransAlphaBlend = k2_gira_alfa;
++	TVPInterpStretchConstAlphaBlend = k2_estira_const_suave; TVPInterpLinTransConstAlphaBlend = k2_gira_const_suave;
++}
++// El Z: lo mismo sin copiar lo opaco. Sin esto la capa se quedaba con opacidad 0
++void TVPGL_Z_Init() {
++	TVPAlphaBlend = k2_alfa<false>;                    TVPAlphaBlend_o = TVPAlphaBlend_HDA_o;
++	TVPAdditiveAlphaBlend = k2_addalpha_blend<false>;  TVPAdditiveAlphaBlend_o = k2_addalpha_blend_o;
++	TVPAdditiveAlphaBlend_HDA = k2_addalpha_guarda;    TVPAdditiveAlphaBlend_a = k2_addalpha_blend<false>;
++}
+diff --git a/generic/app/FfmpegMoviePlayer.cpp b/generic/app/FfmpegMoviePlayer.cpp
+new file mode 100644
+index 0000000..468c116
+--- /dev/null
++++ b/generic/app/FfmpegMoviePlayer.cpp
+@@ -0,0 +1,510 @@
++//---------------------------------------------------------------------------
++// Wolfrium: reproductor de iTVPMoviePlayer sobre FFmpeg. Un hilo lee, descodifica y entrega cada imagen a su hora;
++// el reloj es el sonido que ya ha salido (o el del sistema, si no hay sonido).
++// FFmpeg se abre al usarlo: sin sus bibliotecas el motor funciona igual, sin estos formatos.
++//---------------------------------------------------------------------------
++#include "tjsCommHead.h"
++#include "FfmpegMoviePlayer.h"
++#include "IMoviePlayer.h"
++#include "MovieAudioSinkAdapter.h"
++#include "DebugIntf.h"
++#include "libyuv.h"
++
++#include <atomic>
++#include <chrono>
++#include <condition_variable>
++#include <cstring>
++#include <deque>
++#include <mutex>
++#include <thread>
++#include <vector>
++
++#ifdef _WIN32
++#include <windows.h>
++#else
++#include <dlfcn.h>
++#endif
++
++#ifdef _MSC_VER
++#pragma warning(push)
++#pragma warning(disable : 4244)
++#endif
++extern "C" {
++#include <libavcodec/avcodec.h>
++#include <libavformat/avformat.h>
++#include <libavutil/avutil.h>
++#include <libavutil/frame.h>
++}
++#ifdef _MSC_VER
++#pragma warning(pop)
++#endif
++
++namespace {
++
++#define DE_UTIL(X) X(av_frame_alloc) X(av_frame_free) X(av_frame_unref) X(av_malloc) X(av_free) X(av_log_set_level) X(av_rescale_q)
++#define DE_CODEC(X) X(avcodec_alloc_context3) X(avcodec_parameters_to_context) X(avcodec_open2) X(avcodec_free_context) X(avcodec_send_packet) \
++	X(avcodec_receive_frame) X(avcodec_flush_buffers) X(avcodec_find_decoder) X(av_packet_alloc) X(av_packet_free)
++#define DE_FORMAT(X) X(avformat_alloc_context) X(avformat_open_input) X(avformat_find_stream_info) X(avformat_close_input) X(av_read_frame) \
++	X(av_seek_frame) X(av_find_best_stream) X(av_guess_frame_rate) X(avio_alloc_context) X(avio_context_free)
++
++struct Ffmpeg
++{
++#define X(f) decltype(&::f) f = nullptr;
++	DE_UTIL(X) DE_CODEC(X) DE_FORMAT(X)
++#undef X
++	bool bien = false;
++
++	Ffmpeg()
++	{
++		void *util = abre("avutil", LIBAVUTIL_VERSION_MAJOR), *codec = util ? abre("avcodec", LIBAVCODEC_VERSION_MAJOR) : nullptr, *format = codec ? abre("avformat", LIBAVFORMAT_VERSION_MAJOR) : nullptr;
++		if (!format) { TVPAddLog(TJS_W("Wolfrium: FFmpeg no esta; los videos WMV y AVI no se ven")); return; }
++		bien = true;
++#define X(f) bien = (f = (decltype(f))busca(util, #f)) && bien;
++		DE_UTIL(X)
++#undef X
++#define X(f) bien = (f = (decltype(f))busca(codec, #f)) && bien;
++		DE_CODEC(X)
++#undef X
++#define X(f) bien = (f = (decltype(f))busca(format, #f)) && bien;
++		DE_FORMAT(X)
++#undef X
++		if (bien) av_log_set_level(AV_LOG_QUIET);
++	}
++	static void *abre(const char *nombre, int version)
++	{
++#ifdef _WIN32
++		wchar_t p[MAX_PATH + 40]; DWORD n = GetModuleFileNameW(nullptr, p, MAX_PATH);
++		while (n && p[n - 1] != L'\\') n--;
++		swprintf(p + n, 40, L"%hs-%d.dll", nombre, version);
++		return (void *)LoadLibraryW(p);
++#else
++		return dlopen((std::string("lib") + nombre + ".so").c_str(), RTLD_NOW | RTLD_GLOBAL);
++#endif
++	}
++	static void *busca(void *b, const char *f)
++	{
++#ifdef _WIN32
++		return (void *)GetProcAddress((HMODULE)b, f);
++#else
++		return dlsym(b, f);
++#endif
++	}
++};
++Ffmpeg &ff() { static Ffmpeg f; return f; }
++
++typedef std::chrono::steady_clock Reloj;
++
++//---------------------------------------------------------------------------
++class Reproductor : public iTVPMoviePlayer
++{
++	enum State { stStopped, stPlaying, stPaused, stEnded };
++	enum { POR_DELANTE = 500000, CABEN = 2000 };  // sonido entregado por adelantado (us); paquetes de imagen en espera
++
++	IMovieReadStream *flujo = nullptr;
++	AVIOContext *io = nullptr;
++	AVFormatContext *fmt = nullptr;
++	AVCodecContext *vc = nullptr, *ac = nullptr;
++	int vi = -1, ai = -1;
++	AVFrame *imagen = nullptr, *sonido = nullptr;
++	std::deque<AVPacket *> paquetes;   // de imagen, sin descodificar
++	bool leidoTodo = false, vaciando = false, hayImagen = false;
++	int64_t desdeUs = 0;               // tras buscar, lo anterior se descodifica y no se ensena
++
++	int ancho = 0, alto = 0; double fps = 0; int64_t durUs = 0, inicioUs = 0;
++
++	// Sonido
++	struct Trozo { std::vector<float> d; int64_t us; };
++	tTVPMovieAudioSinkAdapter sink;
++	std::vector<Trozo *> todos, libres;
++	std::deque<Trozo *> cola;
++	int canales = 0, hz = 0;
++	bool haySonido = false, ancla = false;
++	int64_t anclaPos = 0, anclaUs = 0, entregado = 0;   // muestra anclaPos del altavoz = instante anclaUs del video
++	int64_t vista = -1; Reloj::time_point vistaEn;      // el altavoz avanza a saltos: entre ellos cuenta el reloj del sistema
++	// Reloj sin sonido
++	bool marcha = false; int64_t marchaUs = 0; Reloj::time_point marchaEn;
++
++	std::atomic<State> estado{stStopped};
++	std::atomic<bool> soloUna{false}, fin{false}, busca{false}, repite{false};
++	std::atomic<int64_t> buscaUs{0}, posUs{0};
++	std::thread hilo; std::mutex mtx; std::condition_variable cond;
++	OnVideoDecoded alDescodificar;
++	float volumen = 1.0f;
++
++public:
++	~Reproductor() override
++	{
++		fin = true;
++		{ std::lock_guard<std::mutex> l(mtx); cond.notify_all(); }
++		if (hilo.joinable()) hilo.join();
++		vacia();
++		if (imagen) ff().av_frame_free(&imagen);
++		if (sonido) ff().av_frame_free(&sonido);
++		if (vc) ff().avcodec_free_context(&vc);
++		if (ac) ff().avcodec_free_context(&ac);
++		if (fmt) ff().avformat_close_input(&fmt);
++		if (io) { ff().av_free(io->buffer); ff().avio_context_free(&io); }
++		if (flujo) flujo->Release();
++		for (Trozo *t : todos) delete t;
++	}
++
++	bool abre(IMovieReadStream *s)
++	{
++		if (!ff().bien) return false;
++		flujo = s; flujo->AddRef();
++		unsigned char *b = (unsigned char *)ff().av_malloc(65536);
++		io = ff().avio_alloc_context(b, 65536, 0, this, lee, nullptr, salta);
++		fmt = ff().avformat_alloc_context(); fmt->pb = io; fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
++		if (ff().avformat_open_input(&fmt, "", nullptr, nullptr) < 0) return false;   // al fallar deja fmt en null
++		if (ff().avformat_find_stream_info(fmt, nullptr) < 0) return false;
++		vi = ff().av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
++		if (vi < 0 || !(vc = codec(vi)) || vc->width <= 0 || vc->height <= 0) return false;
++		ai = ff().av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, vi, nullptr, 0);
++		if (ai >= 0 && (ac = codec(ai)) && ac->sample_rate > 0 && ac->ch_layout.nb_channels > 0)
++		{
++			hz = ac->sample_rate; canales = ac->ch_layout.nb_channels;
++			haySonido = sink.Setup(canales, hz, 32, IAudioSink::PCM_F32);
++		}
++		for (unsigned i = 0; i < fmt->nb_streams; i++) if ((int)i != vi && !((int)i == ai && haySonido)) fmt->streams[i]->discard = AVDISCARD_ALL;
++		imagen = ff().av_frame_alloc(); sonido = ff().av_frame_alloc();
++		ancho = vc->width; alto = vc->height;
++		AVRational r = ff().av_guess_frame_rate(fmt, fmt->streams[vi], nullptr);
++		fps = r.num > 0 && r.den > 0 ? (double)r.num / r.den : 0;
++		inicioUs = fmt->start_time != AV_NOPTS_VALUE ? fmt->start_time : 0;
++		durUs = fmt->duration > 0 ? fmt->duration : 0;
++		hilo = std::thread(&Reproductor::corre, this);
++		return true;
++	}
++
++	void Play(bool loop = false) override
++	{
++		std::lock_guard<std::mutex> l(mtx);
++		repite = loop;
++		if (estado == stEnded) { buscaUs = 0; busca = true; }   // parado sigue donde estaba, como en Windows
++		soloUna = false; estado = stPlaying; anda(); cond.notify_all();
++	}
++	bool PrepareFrame() override
++	{
++		std::lock_guard<std::mutex> l(mtx);
++		buscaUs = 0; busca = true; soloUna = true; estado = stPlaying; cond.notify_all();
++		return true;
++	}
++	void Stop() override { std::lock_guard<std::mutex> l(mtx); para(); estado = stStopped; soloUna = false; cond.notify_all(); }
++	void Pause() override { std::lock_guard<std::mutex> l(mtx); soloUna = false; if (estado == stPlaying) { para(); estado = stPaused; } cond.notify_all(); }
++	void Resume() override { std::lock_guard<std::mutex> l(mtx); if (estado == stPaused) { estado = stPlaying; anda(); } cond.notify_all(); }
++	void Seek(int64_t us) override { std::lock_guard<std::mutex> l(mtx); buscaUs = us < 0 ? 0 : us; busca = true; cond.notify_all(); }
++	void SetLoop(bool loop) override { repite = loop; }
++
++	int32_t Width() const override { return ancho; }
++	int32_t Height() const override { return alto; }
++	int64_t Duration() const override { return durUs; }
++	int64_t Position() const override { return busca ? buscaUs.load() : posUs.load(); }
++	double FrameRate() const override { return fps; }
++	bool IsPlaying() const override { return estado == stPlaying; }
++	bool Loop() const override { return repite; }
++	bool IsFinished() const override { return estado == stEnded; }
++	void SetOnVideoDecoded(OnVideoDecoded f) override { alDescodificar = f; }
++	void SetOnVideoDecodedPlanes(OnVideoDecodedPlanes) override {}
++	bool SupportsPlanes() const override { return false; }   // siempre en RGB: la misma cuenta de color en capa y en ventana
++	bool IsAudioAvailable() const override { return haySonido; }
++	void SetVolume(float v) override { volumen = v; sink.SetVolume(v); }
++	float Volume() const override { return volumen; }
++
++private:
++	static int lee(void *yo, uint8_t *b, int n)
++	{
++		size_t r = ((Reproductor *)yo)->flujo->Read(b, (size_t)n);
++		return r > 0 ? (int)r : AVERROR_EOF;
++	}
++	static int64_t salta(void *yo, int64_t d, int como)
++	{
++		IMovieReadStream *f = ((Reproductor *)yo)->flujo; int64_t largo = (int64_t)f->Size();
++		if (como & AVSEEK_SIZE) return largo;
++		como &= ~AVSEEK_FORCE;
++		if (como == SEEK_CUR) d += f->Tell(); else if (como == SEEK_END) d += largo;
++		if (d < 0) return -1;
++		f->Seek(d > largo ? largo : d, SEEK_SET);
++		return d;
++	}
++	AVCodecContext *codec(int i)
++	{
++		const AVCodec *c = ff().avcodec_find_decoder(fmt->streams[i]->codecpar->codec_id);
++		AVCodecContext *x = c ? ff().avcodec_alloc_context3(c) : nullptr;
++		if (!x) return nullptr;
++		x->thread_count = 0;   // tantos hilos como nucleos, donde el formato lo permite
++		x->pkt_timebase = fmt->streams[i]->time_base;
++		if (ff().avcodec_parameters_to_context(x, fmt->streams[i]->codecpar) < 0 || ff().avcodec_open2(x, c, nullptr) < 0) { ff().avcodec_free_context(&x); return nullptr; }
++		return x;
++	}
++	int64_t us(int64_t pts, int i) const { return pts == AV_NOPTS_VALUE ? -1 : ff().av_rescale_q(pts, fmt->streams[i]->time_base, AVRational{1, 1000000}) - inicioUs; }
++
++	// --- reloj (con el cerrojo puesto en anda y para)
++	void anda() { if (haySonido) sink.Start(); marcha = true; marchaEn = Reloj::now(); vista = -1; }
++	void para() { if (haySonido) sink.Stop(); if (marcha) { marchaUs += desde(marchaEn); marcha = false; } }
++	static int64_t desde(Reloj::time_point t) { return std::chrono::duration_cast<std::chrono::microseconds>(Reloj::now() - t).count(); }
++	int64_t altavoz()  // muestras que ya han salido
++	{
++		int64_t n = sink.GetSamplesPlayed();
++		if (n != vista) { vista = n; vistaEn = Reloj::now(); return n; }
++		int64_t extra = desde(vistaEn); if (extra > 50000) extra = 50000;
++		return n + extra * hz / 1000000;
++	}
++	int64_t ahora()  // instante del video que toca, o -1 si aun no hay nada con que contar
++	{
++		if (haySonido) return ancla ? anclaUs + (altavoz() - anclaPos) * 1000000 / hz : -1;
++		std::lock_guard<std::mutex> l(mtx);
++		return ancla ? anclaUs + marchaUs + (marcha ? desde(marchaEn) : 0) - anclaPos : -1;
++	}
++	void anclaReloj(int64_t enUs) { std::lock_guard<std::mutex> l(mtx); ancla = true; anclaUs = enUs; anclaPos = marchaUs + (marcha ? desde(marchaEn) : 0); }
++
++	// --- lectura
++	void vacia()
++	{
++		for (AVPacket *p : paquetes) ff().av_packet_free(&p);
++		paquetes.clear();
++		for (Trozo *t : cola) libres.push_back(t);
++		cola.clear();
++	}
++	Trozo *trozo() { if (libres.empty()) { todos.push_back(new Trozo()); return todos.back(); } Trozo *t = libres.back(); libres.pop_back(); return t; }
++	void lee()
++	{
++		AVPacket *p = ff().av_packet_alloc();
++		int r = ff().av_read_frame(fmt, p);
++		if (r < 0) { leidoTodo = true; ff().av_packet_free(&p); return; }
++		if (p->stream_index == vi) { paquetes.push_back(p); return; }
++		if (p->stream_index == ai && haySonido && ff().avcodec_send_packet(ac, p) >= 0)
++			while (ff().avcodec_receive_frame(ac, sonido) >= 0) { oye(); ff().av_frame_unref(sonido); }
++		ff().av_packet_free(&p);
++	}
++	template <typename T> static void pasa(const AVFrame *f, int c, bool planos, float *o, float k, float menos)
++	{
++		for (int j = 0; j < c; j++)
++		{
++			const T *e = (const T *)(planos ? f->extended_data[j] : f->extended_data[0]) + (planos ? 0 : j); int paso = planos ? 1 : c;
++			for (int i = 0; i < f->nb_samples; i++) o[i * c + j] = (float)e[i * paso] * k - menos;
++		}
++	}
++	void oye()
++	{
++		if (sonido->ch_layout.nb_channels != canales || sonido->sample_rate != hz || sonido->nb_samples <= 0) return;
++		int64_t t = us(sonido->best_effort_timestamp, ai);
++		if (t < 0) t = cola.empty() ? (ancla ? anclaUs + (entregado - anclaPos) * 1000000 / hz : 0) : cola.back()->us + (int64_t)(cola.back()->d.size() / canales) * 1000000 / hz;
++		if (t + (int64_t)sonido->nb_samples * 1000000 / hz <= desdeUs) return;
++		Trozo *o = trozo(); o->us = t; o->d.resize((size_t)sonido->nb_samples * canales);
++		switch (sonido->format)
++		{
++		case AV_SAMPLE_FMT_U8: case AV_SAMPLE_FMT_U8P: pasa<uint8_t>(sonido, canales, sonido->format == AV_SAMPLE_FMT_U8P, o->d.data(), 1 / 128.f, 1); break;
++		case AV_SAMPLE_FMT_S16: case AV_SAMPLE_FMT_S16P: pasa<int16_t>(sonido, canales, sonido->format == AV_SAMPLE_FMT_S16P, o->d.data(), 1 / 32768.f, 0); break;
++		case AV_SAMPLE_FMT_S32: case AV_SAMPLE_FMT_S32P: pasa<int32_t>(sonido, canales, sonido->format == AV_SAMPLE_FMT_S32P, o->d.data(), 1 / 2147483648.f, 0); break;
++		case AV_SAMPLE_FMT_FLT: case AV_SAMPLE_FMT_FLTP: pasa<float>(sonido, canales, sonido->format == AV_SAMPLE_FMT_FLTP, o->d.data(), 1, 0); break;
++		default: std::fill(o->d.begin(), o->d.end(), 0.f);
++		}
++		cola.push_back(o);
++	}
++	void suena()  // entrega sonido hasta tener medio segundo por delante
++	{
++		if (!haySonido) return;
++		void *p = nullptr;
++		while (sink.TryPopConsumed(&p)) if (p) libres.push_back((Trozo *)p);
++		while (!cola.empty())
++		{
++			int64_t va = altavoz();
++			if (ancla && (entregado - va) * 1000000 / hz >= POR_DELANTE) break;
++			Trozo *t = cola.front(); cola.pop_front();
++			if (!ancla || entregado < va) { ancla = true; anclaPos = entregado = va; anclaUs = t->us; }  // empieza, o se quedo sin sonido
++			entregado += (int64_t)(t->d.size() / canales);
++			sink.Enqueue(t->d.data(), t->d.size() * sizeof(float), false, t);
++		}
++	}
++	bool falta() const  // hay que seguir leyendo?
++	{
++		if (leidoTodo || (int)paquetes.size() >= CABEN) return false;
++		if (paquetes.empty()) return true;
++		return haySonido && (cola.empty() || (cola.back()->us - cola.front()->us) < POR_DELANTE / 2);
++	}
++	bool descodifica()  // deja en imagen la siguiente; false = no hay mas
++	{
++		for (;;)
++		{
++			int r = ff().avcodec_receive_frame(vc, imagen);
++			if (r >= 0) return hayImagen = true;
++			if (r == AVERROR_EOF || fin) return false;
++			while (paquetes.empty() && !leidoTodo) lee();
++			if (paquetes.empty()) { if (vaciando) return false; vaciando = true; ff().avcodec_send_packet(vc, nullptr); continue; }
++			AVPacket *p = paquetes.front();
++			if (ff().avcodec_send_packet(vc, p) != AVERROR(EAGAIN)) { paquetes.pop_front(); ff().av_packet_free(&p); }
++		}
++	}
++	void salto(int64_t a)
++	{
++		vacia(); if (hayImagen) { ff().av_frame_unref(imagen); hayImagen = false; }
++		if (ff().av_seek_frame(fmt, -1, a + inicioUs, AVSEEK_FLAG_BACKWARD) < 0) ff().av_seek_frame(fmt, -1, 0, AVSEEK_FLAG_BYTE);
++		ff().avcodec_flush_buffers(vc); if (haySonido) { ff().avcodec_flush_buffers(ac); sink.Flush(); }
++		leidoTodo = vaciando = false; ancla = false; vista = -1; desdeUs = a; posUs = a;
++	}
++	bool interrumpe() const { return fin || busca || estado != stPlaying; }
++	void espera(int64_t t) { std::unique_lock<std::mutex> l(mtx); cond.wait_for(l, std::chrono::microseconds(t), [&] { return interrumpe(); }); }
++
++	void corre()
++	{
++		int64_t ultimo = 0, cadaUs = fps > 0 ? (int64_t)(1000000 / fps) : 33333; bool puesta = false;
++		if (cadaUs > 1000000) cadaUs = 1000000;
++		for (;;)
++		{
++			{ std::unique_lock<std::mutex> l(mtx); cond.wait(l, [&] { return fin || busca || estado == stPlaying; }); }
++			if (fin) break;
++			if (busca) { int64_t a; { std::lock_guard<std::mutex> l(mtx); a = buscaUs; busca = false; } salto(a); puesta = false; continue; }
++			const bool una = soloUna;
++			while (!una && falta()) lee();
++			if (!una) suena();
++			if (!hayImagen && !descodifica())
++			{
++				// La ultima imagen dura lo suyo, y el sonido que quede tambien; luego termina, o vuelve a empezar
++				while (puesta && !una && !interrumpe())
++				{
++					suena();
++					int64_t a = ahora(), hasta = ultimo + cadaUs;
++					if (haySonido) hasta = std::max(hasta, cola.empty() ? anclaUs + (entregado - anclaPos) * 1000000 / hz : cola.back()->us + 1);
++					if (a < 0 || a >= hasta) break;
++					espera(std::min<int64_t>(hasta - a, 20000));
++				}
++				if (interrumpe()) continue;
++				puesta = false;
++				if (repite && !una) { salto(0); continue; }
++				std::lock_guard<std::mutex> l(mtx);
++				if (busca || estado != stPlaying) continue;
++				para(); posUs = durUs; soloUna = false; estado = stEnded;
++				// El motor se entera al mirar IsPlaying en su siguiente vuelta
++				continue;
++			}
++			int64_t t = us(imagen->best_effort_timestamp, vi);
++			if (t < 0) t = puesta ? ultimo + cadaUs : desdeUs;
++			if (t + cadaUs / 2 < desdeUs) { ff().av_frame_unref(imagen); hayImagen = false; continue; }
++			if (!una)
++			{
++				if (!haySonido && !ancla) anclaReloj(t);
++				bool tarde = false;
++				while (!interrumpe())
++				{
++					while (falta()) lee();
++					suena();
++					int64_t a = ahora();
++					if (a < 0) { if (leidoTodo) anclaSinSonido(t); else espera(5000); continue; }
++					if (a >= t) { tarde = a > t + 2 * cadaUs && a > t + 80000; break; }
++					espera(std::min<int64_t>(t - a, 50000));
++				}
++				if (interrumpe()) continue;   // la imagen queda para cuando siga
++				// Si el aparato no llega, salta imagenes hasta alcanzar al sonido (una de cada ocho se ve)
++				static const int VE = 8;
++				if (tarde && puesta && ++saltadas % VE) { ultimo = t; posUs = t; ff().av_frame_unref(imagen); hayImagen = false; continue; }
++			}
++			posUs = ultimo = t; puesta = true;
++			entrega();
++			ff().av_frame_unref(imagen); hayImagen = false;
++			if (una)
++			{
++				std::lock_guard<std::mutex> l(mtx);
++				if (soloUna) { soloUna = false; estado = stPaused; buscaUs = 0; busca = true; }
++			}
++		}
++	}
++	int saltadas = 0;
++	void anclaSinSonido(int64_t t) { haySonido = false; anclaReloj(t); }  // la pista de sonido estaba vacia
++
++	// --- color
++	static bool planos(int f, int &sx, int &sy)
++	{
++		switch (f)
++		{
++		case AV_PIX_FMT_YUV420P: case AV_PIX_FMT_YUVJ420P: sx = sy = 1; return true;
++		case AV_PIX_FMT_YUV422P: case AV_PIX_FMT_YUVJ422P: sx = 1; sy = 0; return true;
++		case AV_PIX_FMT_YUV444P: case AV_PIX_FMT_YUVJ444P: sx = sy = 0; return true;
++		case AV_PIX_FMT_YUV410P: sx = sy = 2; return true;
++		case AV_PIX_FMT_YUV411P: sx = 2; sy = 0; return true;
++		}
++		return false;
++	}
++	void pinta(uint8_t *o, int paso, int w, int h)
++	{
++		const AVFrame *f = imagen; int sx, sy;
++		if (planos(f->format, sx, sy))
++		{
++			bool llena = f->color_range == AVCOL_RANGE_JPEG || f->format == AV_PIX_FMT_YUVJ420P || f->format == AV_PIX_FMT_YUVJ422P || f->format == AV_PIX_FMT_YUVJ444P;
++			const libyuv::YuvConstants *k = llena ? &libyuv::kYuvJPEGConstants : &libyuv::kYuvI601Constants;
++			for (int y = 0; y < h; y += sy == 2 ? 1 : h)   // 4:1:0 no lo tiene libyuv: fila a fila, con el color ampliado
++			{
++				if (sx == 1 && sy == 1) libyuv::I420ToARGBMatrix(f->data[0], f->linesize[0], f->data[1], f->linesize[1], f->data[2], f->linesize[2], o, paso, k, w, h);
++				else if (sx == 1) libyuv::I422ToARGBMatrix(f->data[0], f->linesize[0], f->data[1], f->linesize[1], f->data[2], f->linesize[2], o, paso, k, w, h);
++				else if (sx == 0) libyuv::I444ToARGBMatrix(f->data[0], f->linesize[0], f->data[1], f->linesize[1], f->data[2], f->linesize[2], o, paso, k, w, h);
++				else
++				{
++					filaU.resize(w); filaV.resize(w);
++					for (int q = sy == 2 ? y : 0, hasta = sy == 2 ? y + 1 : h; q < hasta; q++)
++					{
++						const uint8_t *u = f->data[1] + (ptrdiff_t)f->linesize[1] * (q >> sy), *v = f->data[2] + (ptrdiff_t)f->linesize[2] * (q >> sy);
++						for (int x = 0; x < w; x++) { filaU[x] = u[x >> sx]; filaV[x] = v[x >> sx]; }
++						libyuv::I444ToARGBMatrix(f->data[0] + (ptrdiff_t)f->linesize[0] * q, w, filaU.data(), w, filaV.data(), w, o + (ptrdiff_t)paso * q, paso, k, w, 1);
++					}
++				}
++			}
++			return;
++		}
++		for (int y = 0; y < h; y++)
++		{
++			const uint8_t *e = f->data[0] + (ptrdiff_t)f->linesize[0] * y; uint8_t *d = o + (ptrdiff_t)paso * y;
++			switch (f->format)
++			{
++			case AV_PIX_FMT_BGRA: case AV_PIX_FMT_BGR0: memcpy(d, e, (size_t)w * 4); for (int x = 0; x < w; x++) d[x * 4 + 3] = 255; break;
++			case AV_PIX_FMT_BGR24: for (int x = 0; x < w; x++, e += 3, d += 4) d[0] = e[0], d[1] = e[1], d[2] = e[2], d[3] = 255; break;
++			case AV_PIX_FMT_RGB24: for (int x = 0; x < w; x++, e += 3, d += 4) d[0] = e[2], d[1] = e[1], d[2] = e[0], d[3] = 255; break;
++			case AV_PIX_FMT_GRAY8: for (int x = 0; x < w; x++, d += 4) d[0] = d[1] = d[2] = e[x], d[3] = 255; break;
++			case AV_PIX_FMT_PAL8: { uint32_t p; for (int x = 0; x < w; x++, d += 4) { memcpy(&p, f->data[1] + e[x] * 4, 4); p |= 0xff000000u; memcpy(d, &p, 4); } break; }
++			case AV_PIX_FMT_RGB555LE: case AV_PIX_FMT_RGB565LE:
++				for (int x = 0; x < w; x++, e += 2, d += 4)
++				{
++					int c = e[0] | e[1] << 8, seis = f->format == AV_PIX_FMT_RGB565LE, r = c >> (10 + seis) & 31, g = seis ? c >> 5 & 63 : c >> 5 & 31, b = c & 31;
++					d[0] = (uint8_t)(b << 3 | b >> 2); d[1] = (uint8_t)(seis ? g << 2 | g >> 4 : g << 3 | g >> 2); d[2] = (uint8_t)(r << 3 | r >> 2); d[3] = 255;
++				}
++				break;
++			default: for (int x = 0; x < w; x++, d += 4) d[0] = d[1] = d[2] = 0, d[3] = 255;
++			}
++		}
++	}
++	std::vector<uint8_t> filaU, filaV;
++	void entrega()
++	{
++		if (!alDescodificar) return;
++		int w = std::min(ancho, imagen->width), h = std::min(alto, imagen->height);
++		alDescodificar(ancho, alto, [this, w, h](char *d, int paso) {
++			if (w < ancho || h < alto) for (int y = 0; y < alto; y++) for (int x = 0; x < ancho; x++) { uint32_t n = 0xff000000u; memcpy(d + (ptrdiff_t)paso * y + x * 4, &n, 4); }
++			pinta((uint8_t *)d, paso, w, h);
++		});
++	}
++};
++
++//---------------------------------------------------------------------------
++class Vacio : public iTVPMoviePlayer
++{
++	std::atomic<bool> toca{false}, vuelve{false}; float vol = 1; OnVideoDecoded f;
++public:
++	void Play(bool l = false) override { vuelve = l; }
++	void Stop() override {} void Pause() override {} void Resume() override {} void Seek(int64_t) override {} void SetLoop(bool l) override { vuelve = l; }
++	int32_t Width() const override { return 1; } int32_t Height() const override { return 1; }
++	int64_t Duration() const override { return 0; } int64_t Position() const override { return 0; } double FrameRate() const override { return 30; }
++	bool IsPlaying() const override { return false; } bool IsFinished() const override { return true; } bool Loop() const override { return vuelve; }
++	void SetOnVideoDecoded(OnVideoDecoded c) override { f = c; } void SetOnVideoDecodedPlanes(OnVideoDecodedPlanes) override {}
++	bool SupportsPlanes() const override { return false; } bool IsAudioAvailable() const override { return false; }
++	void SetVolume(float v) override { vol = v; } float Volume() const override { return vol; }
++	bool PrepareFrame() override { if (f) f(1, 1, [](char *d, int) { uint32_t n = 0xff000000u; memcpy(d, &n, 4); }); return true; }  // quien espera el "preparado" sigue
++};
++
++} // namespace
++
++iTVPMoviePlayer *TVPCreateFfmpegMoviePlayer(IMovieReadStream *stream)
++{
++	Reproductor *r = new Reproductor();
++	if (r->abre(stream)) return r;
++	delete r;
++	return nullptr;
++}
++iTVPMoviePlayer *TVPCreateEmptyMoviePlayer() { return new Vacio(); }
+diff --git a/generic/app/FfmpegMoviePlayer.h b/generic/app/FfmpegMoviePlayer.h
+new file mode 100644
+index 0000000..0f1d554
+--- /dev/null
++++ b/generic/app/FfmpegMoviePlayer.h
+@@ -0,0 +1,15 @@
++//---------------------------------------------------------------------------
++// Wolfrium: videos que en Windows reproduce el sistema (WMV, AVI, MPEG-1/2...) con FFmpeg (LGPL 2.1, bibliotecas aparte).
++//---------------------------------------------------------------------------
++#ifndef _FFMPEG_MOVIE_PLAYER_H__
++#define _FFMPEG_MOVIE_PLAYER_H__
++
++#include "MoviePlayer.h"
++class IMovieReadStream;
++
++// Null si FFmpeg no esta, o no conoce el formato. Si devuelve un reproductor, se queda con una referencia propia al flujo.
++iTVPMoviePlayer *TVPCreateFfmpegMoviePlayer(IMovieReadStream *stream);
++// Un video que nadie sabe reproducir: empieza y termina enseguida, para que el juego que espera su final siga.
++iTVPMoviePlayer *TVPCreateEmptyMoviePlayer();
++
++#endif
+diff --git a/generic/app/Mpeg1MoviePlayer.cpp b/generic/app/Mpeg1MoviePlayer.cpp
+index 7b634fe..44d69ff 100644
+--- a/generic/app/Mpeg1MoviePlayer.cpp
++++ b/generic/app/Mpeg1MoviePlayer.cpp
+@@ -192,6 +192,7 @@ public:
+ 	double FrameRate() const override { return mFps; }
+ 	bool IsPlaying() const override { return mState.load() == stPlaying; }
+ 	bool Loop() const override { return mLoop.load(); }
++	bool IsFinished() const override { return mState.load() == stEnded; }
+ 
+ 	void SetOnVideoDecoded(OnVideoDecoded callback) override { mOnDecoded = callback; }
+ 	void SetOnVideoDecodedPlanes(OnVideoDecodedPlanes callback) override { mOnPlanes = callback; }
+diff --git a/generic/app/movie.cpp b/generic/app/movie.cpp
+index a04b6ba..900b0bb 100644
+--- a/generic/app/movie.cpp
++++ b/generic/app/movie.cpp
+@@ -2,13 +2,18 @@
+ #include "MsgIntf.h"
+ #include "VideoOvlImpl.h"
+ #include "CharacterSet.h"
++#include "DebugIntf.h"
+ 
+ #include "IMoviePlayer.h"
+ #include "MovieAudioSinkAdapter.h"
++#ifdef KRKRZ_FFMPEG
++#include "FfmpegMoviePlayer.h"
++#endif
+ #include "Mpeg1MoviePlayer.h"       // MPEG-1 (.mpg/.mpeg) = pl_mpeg 内蔵プレイヤ
+ 
+ #include <vector>
+ #include <cstdio>
++#include <cstring>
+ #include <atomic>
+ 
+ // ラッピング処理
+@@ -234,9 +239,39 @@ TVPCreateMoviePlayer(const tjs_char *filename, bool preferYUV)
+ }
+ 
+ // CreatePlayer (ストリーム版)
++#ifdef KRKRZ_FFMPEG
++static iTVPMoviePlayer* TVPCreateMoviePlayerBase(IMovieReadStream *stream, const char *filename, bool preferYUV);
++#endif
+ iTVPMoviePlayer*
+ TVPCreateMoviePlayer(IMovieReadStream *stream, const char *filename, bool preferYUV)
+ {
++#ifdef KRKRZ_FFMPEG
++  // Wolfrium: manda el contenido, no el nombre. WebM y MP4 van a movie-player (el sistema los descodifica);
++  // lo demas (WMV, AVI, MPEG...), a FFmpeg. Si uno no puede, prueba el otro.
++  uint8_t marca[12] = {};
++  stream->Seek(0, SEEK_SET);
++  size_t leidos = stream->Read(marca, sizeof marca);
++  stream->Seek(0, SEEK_SET);
++  bool suyo = leidos == sizeof marca && (memcmp(marca, "\x1a\x45\xdf\xa3", 4) == 0 || memcmp(marca + 4, "ftyp", 4) == 0);
++  if (!suyo) {
++    if (iTVPMoviePlayer *p = TVPCreateFfmpegMoviePlayer(stream)) { stream->Release(); return p; }
++    stream->Seek(0, SEEK_SET);
++  }
++  iTVPMoviePlayer *otro = TVPCreateMoviePlayerBase(stream, filename, preferYUV);
++  if (otro) return otro;
++  stream->Seek(0, SEEK_SET);
++  if (suyo) otro = TVPCreateFfmpegMoviePlayer(stream);
++  if (!otro) {
++    TVPAddImportantLog(ttstr(TJS_W("Wolfrium: video de formato desconocido, se salta: ")) + ttstr(filename));
++    otro = TVPCreateEmptyMoviePlayer();
++  }
++  stream->Release();
++  return otro;
++}
++static iTVPMoviePlayer*
++TVPCreateMoviePlayerBase(IMovieReadStream *stream, const char *filename, bool preferYUV)
++{
++#endif
+   // MPEG-1 (.mpg/.mpeg) は pl_mpeg 内蔵プレイヤへ。pl_mpeg は全データを要するので
+   // ストリームを丸読みする。所有権契約 (成功時のみ callee が stream を release、
+   // 失敗時は呼び出し側が release) を守るため、読み込みでは release せず、player 生成が
+diff --git a/generic/base/SysInitImpl.cpp b/generic/base/SysInitImpl.cpp
+index df92fc7..7cbf9e0 100644
+--- a/generic/base/SysInitImpl.cpp
++++ b/generic/base/SysInitImpl.cpp
+@@ -174,10 +174,35 @@ void TVPSetProjectPath( const ttstr& path )
+ //---------------------------------------------------------------------------
+ static tjs_uint64 TVPTotalPhysMemory = 0;
+ static void TVPInitProgramArgumentsAndDataPath(bool stop_after_datapath_got);
++// Wolfrium: version de Kirikiri con que se hizo el juego, leida de su .exe por -wolfexe=2.31.2013.411 (2031; las Z son 1xxx).
++// Sin ese dato se supone Kirikiri 2 moderno.
++tjs_int TVPWolfVersion = 2032;
+ void TVPBeforeSystemInit()
+ {
+ 	TVPInitProgramArgumentsAndDataPath(false); // ensure command line
+ 
++	{
++		tTJSVariant v;
++		if(TVPGetCommandLine(TJS_W("-wolfexe"), &v)) {
++			ttstr s(v); tjs_int a = 0, b = 0, *n = &a;
++			for(const tjs_char *p = s.c_str(); *p; p++) { if(*p == TJS_W('.')) { if(n == &b) break; n = &b; } else if(*p >= TJS_W('0') && *p <= TJS_W('9')) *n = *n * 10 + (*p - TJS_W('0')); }
++			if(a > 0) TVPWolfVersion = a * 1000 + b;
++			// Lo que cambio entre versiones, segun el manual de Kirikiri 2; una opcion del propio juego tiene prioridad
++			if(a == 2) {
++				if(b < 19 && !TVPGetCommandLine(TJS_W("-arcdelim"), &v)) TVPSetCommandLine(TJS_W("-arcdelim"), TJS_W("#"));
++				if(b < 21 && !TVPGetCommandLine(TJS_W("-evalcontext"), &v)) TVPSetCommandLine(TJS_W("-evalcontext"), TJS_W("global"));
++				if(b < 23 && !TVPGetCommandLine(TJS_W("-holdalpha"), &v)) TVPSetCommandLine(TJS_W("-holdalpha"), TJS_W("true"));
++				if(b < 25 && !TVPGetCommandLine(TJS_W("-unaryaster"), &v)) TVPSetCommandLine(TJS_W("-unaryaster"), TJS_W("compat"));
++				if(b < 29) TVPSetCommandLine(TJS_W("-wolfvarnativa"), TJS_W("yes"));
++			}
++		}
++	}
++
++	{	// Wolfrium: -arcdelim, el separador de los juegos anteriores a 2.19 ("data.xp3#archivo")
++		tTJSVariant v;
++		if(TVPGetCommandLine(TJS_W("-arcdelim"), &v)) { ttstr s(v); if(s.GetLen() == 1) TVPArchiveDelimiter = s[0]; }
++	}
++
+ 	// randomize
+ 	TVPInitRandomGenerator();
+ 
+@@ -234,12 +259,18 @@ void TVPBeforeSystemInit()
+ 	}
+ 	*/
+ 
+-	TVPSetProjectPath(Application->ProjectPath());
++	{	// Wolfrium: con -arcdelim=#, el proyecto es "data.xp3#"
++		ttstr p(Application->ProjectPath());
++		if(p.GetLastChar() == TJS_W('>') && TVPArchiveDelimiter != TJS_W('>')) p = ttstr(p, p.GetLen() - 1) + ttstr(TVPArchiveDelimiter);
++		TVPSetProjectPath(p);
++	}
+ }
+ 
+ //---------------------------------------------------------------------------
+ static void TVPDumpOptions();
+ 
++extern void TVPGL_K2_Init(); // Wolfrium
++extern void TVPGL_Z_Init();
+ #if defined(__i386__) || defined(__x86_64__) || defined(_M_IX86) || defined(_M_X64)
+ extern "C" {
+ 	extern void TVPGL_IA32_Init();
+@@ -413,6 +444,7 @@ void TVPAfterSystemInit()
+ #if defined(__aarch64__) || defined(__arm__) || defined(_M_ARM) || defined(_M_ARM64)
+ 	TVPGL_NEON_Init();    // 内部で TVP_CPU_HAS_ARM_NEON を見て dispatch
+ #endif
++	if(TVPWolfVersion >= 2000) TVPGL_K2_Init(); else TVPGL_Z_Init(); // Wolfrium: opacidad como en Kirikiri 2 o Z
+ 
+ 	// 検出 + override + dispatch 後の SIMD 有効状況を 1 行サマリで残す。
+ 	// Win32 では TVPDetectCPU() が per-CPU 詳細を別途吐くが、Generic / SDL3
+diff --git a/generic/base/SystemImpl.cpp b/generic/base/SystemImpl.cpp
+index cc7f3b4..ab6d472 100644
+--- a/generic/base/SystemImpl.cpp
++++ b/generic/base/SystemImpl.cpp
+@@ -392,6 +392,20 @@ static bool TVPGetRectFromWindowVariant(tTJSVariant *v, tjs_int &x, tjs_int &y,
+ 	if(TJS_FAILED(dsp->PropGet(0, TJS_W("height"), NULL, &t, dsp))) return false; h = (tjs_int)t;
+ 	return true;
+ }
++// Wolfrium: "Mis documentos" y "AppData" son carpetas de las partidas del juego (-datapath): se copian y se borran con el
++static bool WolfCarpetaDeUsuario(const tjs_char *nombre, tTJSVariant *result)
++{
++	tTJSVariant v;
++	if(!TVPGetCommandLine(TJS_W("-wolfkiri"), &v) || TVPDataPath.IsEmpty()) return false;
++	ttstr p = TVPDataPath;
++	if(p.GetLastChar() != TJS_W('/')) p += TJS_W('/');
++	p += nombre;
++	ttstr local(p);
++	TVPGetLocalName(local);
++	if(!TVPCheckExistentLocalFolder(local) && !TVPCreateFolders(local)) return false;
++	*result = p + TJS_W("/");
++	return true;
++}
+ tTJSNativeClass * TVPCreateNativeClass_System()
+ {
+ 	tTJSNC_System *cls = new tTJSNC_System();
+@@ -488,6 +502,7 @@ TJS_BEGIN_NATIVE_METHOD_DECL(/*func. name*/choice)
+ }
+ TJS_END_NATIVE_STATIC_METHOD_DECL_OUTER(/*object to register*/cls,
+ 	/*func. name*/choice)
++//----------------------------------------------------------------------
+ TJS_BEGIN_NATIVE_METHOD_DECL(/*func. name*/inputString)
+ {
+ 	// System.inputString(caption, prompt, default="") -> 入力文字列 / キャンセルで void
+@@ -930,6 +945,7 @@ TJS_BEGIN_NATIVE_PROP_DECL(personalPath)
+ {
+ 	TJS_BEGIN_NATIVE_PROP_GETTER
+ 	{
++		if(WolfCarpetaDeUsuario(TJS_W("documents"), result)) return TJS_S_OK;
+ #ifdef TVP_WIN32_DESKTOP
+ 		// "My Documents" (無ければ RoamingAppData)。 WINVER の
+ 		// TVPGetPersonalPath と同じ解決順・同じ正規化。
+@@ -957,6 +973,7 @@ TJS_BEGIN_NATIVE_PROP_DECL(appDataPath)
+ {
+ 	TJS_BEGIN_NATIVE_PROP_GETTER
+ 	{
++		if(WolfCarpetaDeUsuario(TJS_W("appdata"), result)) return TJS_S_OK;
+ #ifdef TVP_WIN32_DESKTOP
+ 		// RoamingAppData (WINVER の TVPGetAppDataPath と同じ)
+ 		tjs_string path = ApplicationSpecialPath::GetAppDataPath();
+diff --git a/generic/environ/Application.h b/generic/environ/Application.h
+index 6c02993..4c7abac 100644
+--- a/generic/environ/Application.h
++++ b/generic/environ/Application.h
+@@ -167,6 +167,7 @@ public:
+ 	void StopFileCacheThread();
+ 
+ 	TTVPWindowForm *MainWindowForm() const { return windows_.size() > 0 ? windows_[0] : nullptr; }
++	const std::vector<TTVPWindowForm*> &Ventanas() const { return windows_; } // Wolfrium
+ 
+ public:
+ 	// -------------------------------------------------------------------
+diff --git a/generic/environ/WindowForm.cpp b/generic/environ/WindowForm.cpp
+index e2fba71..4454198 100644
+--- a/generic/environ/WindowForm.cpp
++++ b/generic/environ/WindowForm.cpp
+@@ -73,6 +73,10 @@ void TTVPWindowForm::PushModalWindowForm( TTVPWindowForm *form )
+ {
+ 	if( form ) TVPModalWindowFormStack.push_back( form );
+ }
++void TTVPWindowForm::SueltaCaptura()
++{
++	if( TJSNativeInstance ) TVPPostInputEvent( new tTVPOnReleaseCaptureInputEvent(TJSNativeInstance) );
++}
+ void TTVPWindowForm::PopModalWindowForm( TTVPWindowForm *form )
+ {
+ 	for( auto i = TVPModalWindowFormStack.rbegin(); i != TVPModalWindowFormStack.rend(); ++i ) {
+@@ -156,9 +160,11 @@ bool TTVPWindowForm::Dispatch( tjs_int message, tjs_int64 wparam, tjs_int64 lpar
+ 		return true;
+ 
+ 	case AM_KEY_DOWN:
++		if( GetModalWindowForm() && GetModalWindowForm() != this ) return false; // Wolfrium: con una ventana modal, las teclas son solo suyas
+ 		OnKeyDown( (tjs_int)wparam, (int)lparam );
+ 		return true;
+ 	case AM_KEY_UP:
++		if( GetModalWindowForm() && GetModalWindowForm() != this ) return false;
+ 		OnKeyUp( (tjs_int)wparam, (int)lparam );
+ 		return true;
+ 
+@@ -362,6 +368,7 @@ TTVPWindowForm::CalcDestRect(int w, int h)
+     tTVPRect r = TVPCalcViewportDestRect(mViewport, mSurfaceWidth, mSurfaceHeight, w, h);
+     TVPLOG_VERBOSE("viewport surface:{},{} layer:{},{} dest:{},{},{},{}",
+         mSurfaceWidth, mSurfaceHeight, w, h, r.left, r.top, r.right, r.bottom);
++    if ((CapaX || CapaY) && w > 0 && h > 0) r.add_offsets(CapaX * r.get_width() / w, CapaY * r.get_height() / h);
+     return r;
+ }
+ 
+diff --git a/generic/environ/WindowForm.h b/generic/environ/WindowForm.h
+index 86d5de6..3b8f3d7 100644
+--- a/generic/environ/WindowForm.h
++++ b/generic/environ/WindowForm.h
+@@ -112,6 +112,9 @@ protected:
+ 
+ public:
+ 	virtual tTVPRect CalcDestRect(int w, int h); //< DrawDeviceの表示領域を計算する
++	//-- Wolfrium: posicion de la imagen dentro de la ventana, como Window.setLayerPos de Kirikiri 2 ([quake] de KAG3)
++	tjs_int CapaX = 0, CapaY = 0;
++	void PonCapa(tjs_int x, tjs_int y) { if(x == CapaX && y == CapaY) return; CapaX = x; CapaY = y; NotifyViewportDestRectChanged(); }
+ 
+ 	//-- ビューポート設定 (配置は DestRect 更新、余白は DrawDevice へ push)
+ 	void SetViewportConfig(const tTVPViewportConfig &cfg);
+@@ -202,7 +205,7 @@ public:
+ 
+ 	// IME 入力関係、EditViewを最前面に貼り付けて、そこで入力させるのが現実的かな、好きな位置に表示は画面狭いとあまり現実的じゃないかも
+ 	// 入力タイトルを指定して、入力受付、確定文字が返ってくるスタイルの方がいいか、モーダルにはならないから、確定後イベント通知かな
+-	void SetAttentionPoint(tjs_int left, tjs_int top, const struct tTVPFont * font ) {}
++	virtual void SetAttentionPoint(tjs_int left, tjs_int top, const struct tTVPFont * font ) {}
+ 	void DisableAttentionPoint() {}
+ 	// focus されたレイヤの imeMode がフォーカス変更のたびに届く (focus 喪失時は
+ 	// ResetImeMode)。 スクリーンキーボード環境 (SDL3) では「テキストを受けたい
+@@ -230,6 +233,8 @@ public:
+ 	//! 現在モーダル表示中の最前面フォーム (無ければ nullptr)。
+ 	//! 他ウィンドウへの入力配送を止めるために使う。
+ 	static TTVPWindowForm * GetModalWindowForm();
++	//! Wolfrium: suelta la capa que tenia el raton pulsado, como hace Windows al perder el foco (win32: OnDeactive, OnEnable)
++	void SueltaCaptura();
+ 	//! モーダルスタックへの出入り (ShowWindowAsModal の実装から呼ぶ)
+ 	static void PushModalWindowForm( TTVPWindowForm *form );
+ 	static void PopModalWindowForm( TTVPWindowForm *form );
+diff --git a/generic/visual/VideoOvlImpl.cpp b/generic/visual/VideoOvlImpl.cpp
+index 2174f18..d4c215e 100644
+--- a/generic/visual/VideoOvlImpl.cpp
++++ b/generic/visual/VideoOvlImpl.cpp
+@@ -21,6 +21,7 @@
+ #include "LayerBitmapIntf.h"
+ #include "MsgImpl.h"
+ #include "LogIntf.h"
++#include "TickCount.h"
+ #ifdef KRKRZ_MOVIE_STREAM
+ #include "IMoviePlayer.h"
+ 
+@@ -79,6 +80,8 @@ tTJSNI_VideoOverlay::tTJSNI_VideoOverlay()
+ 	mMixerRect.left = mMixerRect.top = mMixerRect.right = mMixerRect.bottom = 0;
+ 	Rect.left = 0; Rect.top = 0; Rect.right = 320; Rect.bottom = 240;   // WINVER と同じ初期値
+ 	RectSpecified = false;
++	SegLoopStartFrame = SegLoopEndFrame = EventFrame = StopFrame = -1;
++	IsEventPast = Andando = Mudo = false; PlayTick = 0; NuevaImagen = false; Balance = 0; Velocidad = 1.0; VolumenMudo = 1.0f;
+ 
+ 	Bitmap[0] = nullptr;
+ 	Bitmap[1] = nullptr;
+@@ -107,7 +110,8 @@ bool tTJSNI_VideoOverlay::IsMixerPlaying() const
+ {
+ 	// overlay presenter モード (vomLayer 以外) で再生中か。WINVER の isOverlay=(Mode!=vomLayer)
+ 	// と揃える (vomOverlay/vomMixer/vomMFEVR は SDL では同じ presenter 経路)。
+-	return Mode != vomLayer && mPlayer && mPlayer->IsPlaying();
++	// Wolfrium: en pausa la imagen se queda en pantalla, como en Windows
++	return Mode != vomLayer && mPlayer && (Status == tTVPVideoOverlayStatus::Play || Status == tTVPVideoOverlayStatus::Pause);
+ }
+ 
+ void
+@@ -115,17 +119,37 @@ tTJSNI_VideoOverlay::CheckUpdate()
+ {
+ 	// prepare 中 (音を出さずに 1 コマだけ出している最中) は「再生中」ではないので
+ 	// 状態を動かさない。動かすと play → stop の偽の状態変化がスクリプトへ飛ぶ。
+-	if (PrepareQuiet) return;
+-	if (LoopPlay && Status == tTVPVideoOverlayStatus::Play && mPlayer && !mPlayer->IsPlaying()) {
++	if (PrepareQuiet || !mPlayer || Status != tTVPVideoOverlayStatus::Play) return;
++	if (mPlayer->IsPlaying()) { Andando = true; return; }
++	// Wolfrium: algunos reproductores arrancan en su propio hilo; hasta verlos en marcha no han terminado
++	if (!Andando && !mPlayer->IsFinished() && TVPGetRoughTickCount32() - PlayTick < 3000) return;
++	Andando = false;
++	if (LoopPlay) {
+ 		// 終端まで再生した: 先頭から再生し直す (stop は出さない)
+ 		mPlayer->Seek( 0 );
+ 		mPlayer->Play();
++		PlayTick = TVPGetRoughTickCount32();
+ 		FirePeriodEvent(perLoop);
+ 		return;
+ 	}
+-	if (Status == tTVPVideoOverlayStatus::Play || Status == tTVPVideoOverlayStatus::Pause) {
+-		SetStatusAsync( mPlayer->IsPlaying() ? tTVPVideoOverlayStatus::Play : tTVPVideoOverlayStatus::Stop );
++	SetStatusAsync( tTVPVideoOverlayStatus::Stop );
++}
++
++bool
++tTJSNI_VideoOverlay::AvisaPeriodo(tjs_int cuadro)
++{
++	if (IsPrepare || Status != tTVPVideoOverlayStatus::Play) return false;
++	if (SegLoopEndFrame > 0 && cuadro >= SegLoopEndFrame) {
++		SetFrame( SegLoopStartFrame > 0 ? SegLoopStartFrame : 0 );
++		FirePeriodEvent(perSegLoop);
++		return true;
++	}
++	if (StopFrame > 0 && cuadro >= StopFrame) {
++		if (LoopPlay) { mPlayer->Seek( 0 ); FirePeriodEvent(perLoop); }
++		else { mPlayer->Stop(); SetStatusAsync( tTVPVideoOverlayStatus::Stop ); }
++		return true;
+ 	}
++	return false;
+ }
+ 
+ void
+@@ -135,10 +159,19 @@ tTJSNI_VideoOverlay::Update()
+ 	// 通常実装では no-op
+ 	if (mPlayer) mPlayer->Pump();
+ 
++	auto periodo = [this](tjs_int cuadro) {
++		if (Status == tTVPVideoOverlayStatus::Play && EventFrame >= 0 && !IsEventPast && cuadro >= EventFrame) { EventFrame = -1; FirePeriodEvent(perPeriod); }
++	};
++	if (Mode != vomLayer && NuevaImagen.exchange(false) && !PrepareQuiet) {
++		tjs_int cuadro = GetFrame();
++		if (AvisaPeriodo(cuadro)) return;
++		FireFrameUpdateEvent(cuadro);
++		periodo(cuadro);
++	}
+ 	if (Mode == vomLayer && updateSurface) {
+ 
+ 		tTJSCriticalSectionHolder cs(surfaceLock);
+-		
++		if (AvisaPeriodo(surfaceFrame)) { updateSurface = false; return; }
+ 		tTVPBaseBitmap *bmp = Bitmap[1-currentSurface];
+ 		if (!bmp) return;
+ 
+@@ -168,6 +201,7 @@ tTJSNI_VideoOverlay::Update()
+ 		}
+ 		updateSurface = false;
+ 		FireFrameUpdateEvent(surfaceFrame);
++		if (!IsPrepare) periodo(surfaceFrame);
+ 
+ 		if (IsPrepare) {
+ 			// prepare() の 1 コマが届いた。PrepareFrame() は先頭へ戻した停止状態で
+@@ -194,9 +228,8 @@ void tTJSNI_VideoOverlay::Open(const ttstr &name)
+ 	ttstr path;
+ 	ttstr newpath = TVPGetPlacedPath(name);
+ 	if( newpath.IsEmpty() ) {
+-		// ファイルが無い場合はエラー
+-		SetStatus( tTVPVideoOverlayStatus::LoadError );
+-		return;
++		// ファイルが無い場合はエラー (Windows と同じ例外)
++		TVPThrowExceptionMessage( TVPCannotOpenStorage, name );
+ 	} else {
+ 		path = newpath;
+ 	}
+@@ -235,8 +268,7 @@ void tTJSNI_VideoOverlay::Open(const ttstr &name)
+ 		// YUV plane 経路: presenter へ plane を渡し、GPU で YUV→RGB。
+ 		mPlayer->SetOnVideoDecodedPlanes([this](const iTVPMoviePlayer::VideoPlaneFrame &frame) {
+ 			if (Presenter) Presenter->UpdateFrameYUV(frame);
+-			if (!PrepareQuiet)   // prepare 〜 play の間は偽の play/stop を飛ばさない
+-				SetStatusAsync( mPlayer->IsPlaying() ? tTVPVideoOverlayStatus::Play : tTVPVideoOverlayStatus::Stop );
++			NuevaImagen = true;
+ 		});
+ 	}
+ 	// 自前表示を持つ実装 (wasm <video>) へ open 前に指定された再生矩形を渡す
+@@ -250,6 +282,7 @@ void tTJSNI_VideoOverlay::Open(const ttstr &name)
+ 				if (Presenter) {
+ 					Presenter->UpdateFrame(w, h, updater);
+ 				}
++				NuevaImagen = true;
+ 			} else if (Mode == vomLayer) {
+ 				// フロー制御: 直前のフレームをまだ consumer (Update) が取り込んで
+ 				// いない (updateSurface==true) 間は、この新フレームを破棄する。
+@@ -286,12 +319,13 @@ void tTJSNI_VideoOverlay::Open(const ttstr &name)
+ 				}
+ 				// else: 前フレーム未消費につき drop (変換せず)
+ 			}
+-			if (!PrepareQuiet)   // prepare 〜 play の間は偽の play/stop を飛ばさない
+-				SetStatusAsync( mPlayer->IsPlaying() ? tTVPVideoOverlayStatus::Play : tTVPVideoOverlayStatus::Stop );
+ 		});
+ 	}
+ 	if (!mPlayer) {
+ 		SetStatus( tTVPVideoOverlayStatus::LoadError );
++	} else {
++		Andando = Mudo = false; NuevaImagen = false; updateSurface = false;
++		SetStatus( tTVPVideoOverlayStatus::Stop );   // como en Windows: abierto y parado
+ 	}
+ }
+ //---------------------------------------------------------------------------
+@@ -383,10 +417,8 @@ void tTJSNI_VideoOverlay::Play() {
+ 		TryRegisterPresenter();
+ 		mPlayer->Play();
+ 		Window->AddVideoOverlay(this);
+-		// フレームコールバックが来ない実装 (wasm mixer = DOM 表示) でも
+-		// Status を Play にして CheckUpdate の終了検知を有効化する。
+-		// SetStatusAsync は変化時のみ発火するので通常実装では実害なし
+-		SetStatusAsync( tTVPVideoOverlayStatus::Play );
++		Andando = false; PlayTick = TVPGetRoughTickCount32();
++		SetStatus( tTVPVideoOverlayStatus::Play );   // WINVER と同じく同期
+ 	}
+ }
+ //---------------------------------------------------------------------------
+@@ -396,18 +428,21 @@ void tTJSNI_VideoOverlay::Stop() {
+ 		PrepareFallback = false;
+ 		PrepareQuiet = false;
+ 		mPlayer->Stop();
++		SetStatus( tTVPVideoOverlayStatus::Stop );
+ 	}
+ }
+ //---------------------------------------------------------------------------
+ void tTJSNI_VideoOverlay::Pause() {
+ 	if (mPlayer) {
+ 		mPlayer->Pause();
++		SetStatus( tTVPVideoOverlayStatus::Pause );
+ 	}
+ }
+ //---------------------------------------------------------------------------
+ void tTJSNI_VideoOverlay::Rewind() {
+ 	if (mPlayer) {
+ 		mPlayer->Seek( 0 );
++		if( EventFrame >= 0 && IsEventPast ) IsEventPast = false;
+ 	}
+ }
+ //---------------------------------------------------------------------------
+@@ -416,6 +451,7 @@ void tTJSNI_VideoOverlay::Prepare() {
+ 	// preparevideo() → wp(for="prepare") で perPrepare を待つので、ここが発火
+ 	// しないとシナリオが進まない。
+ 	if (!mPlayer || Mode != vomLayer) return;
++	Pause();   // en Windows: pausa, al principio, y en marcha hasta la primera imagen
+ 	IsPrepare = true;
+ 	PrepareFallback = false;
+ 	PrepareQuiet = true;
+@@ -437,9 +473,9 @@ void tTJSNI_VideoOverlay::Prepare() {
+ 	if (Window) Window->AddVideoOverlay(this);
+ }
+ //---------------------------------------------------------------------------
+-void tTJSNI_VideoOverlay::SetSegmentLoop( int comeFrame, int goFrame ) {}
++void tTJSNI_VideoOverlay::SetSegmentLoop( int comeFrame, int goFrame ) { SegLoopStartFrame = comeFrame; SegLoopEndFrame = goFrame; }
+ //---------------------------------------------------------------------------
+-void tTJSNI_VideoOverlay::SetPeriodEvent( int eventFrame ) {}
++void tTJSNI_VideoOverlay::SetPeriodEvent( int eventFrame ) { EventFrame = eventFrame; IsEventPast = eventFrame <= GetFrame(); }
+ //---------------------------------------------------------------------------
+ void tTJSNI_VideoOverlay::SetRectangleToVideoOverlay() {}
+ //---------------------------------------------------------------------------
+@@ -584,6 +620,7 @@ void tTJSNI_VideoOverlay::SetFrame( tjs_int f ) {
+ 	double fps = mPlayer ? mPlayer->FrameRate() : 0.0;
+ 	if (fps > 0.0 && f >= 0) {
+ 		mPlayer->Seek( (int64_t)( f * 1000000.0 / fps ) );
++		if( EventFrame >= f && IsEventPast ) IsEventPast = false;
+ 	}
+ }
+ //---------------------------------------------------------------------------
+@@ -595,12 +632,12 @@ tjs_int tTJSNI_VideoOverlay::GetFrame() {
+ 	return (tjs_int)( mPlayer->Position() * fps / 1000000.0 + 0.25 );
+ }
+ //---------------------------------------------------------------------------
+-void tTJSNI_VideoOverlay::SetStopFrame( tjs_int f ) {}
++void tTJSNI_VideoOverlay::SetStopFrame( tjs_int f ) { StopFrame = f; }
+ //---------------------------------------------------------------------------
+-void tTJSNI_VideoOverlay::SetDefaultStopFrame() {}
++void tTJSNI_VideoOverlay::SetDefaultStopFrame() { StopFrame = -1; }
+ //---------------------------------------------------------------------------
+ tjs_int tTJSNI_VideoOverlay::GetStopFrame() {
+-	return 0;
++	return StopFrame > 0 ? StopFrame : GetNumberOfFrame();
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetFPS() {
+@@ -641,17 +678,17 @@ void tTJSNI_VideoOverlay::SetMode( tTVPVideoOverlayMode m ) {
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetPlayRate()
+ {
+-	return 0.0;
++	return mPlayer ? Velocidad : 0.0;
+ }
+ //---------------------------------------------------------------------------
+-void tTJSNI_VideoOverlay::SetPlayRate(tjs_real r) {}
++void tTJSNI_VideoOverlay::SetPlayRate(tjs_real r) { Velocidad = r; }   // solo se recuerda
+ //---------------------------------------------------------------------------
+ tjs_int tTJSNI_VideoOverlay::GetAudioBalance()
+ {
+-	return 0;
++	return Balance;
+ }
+ //---------------------------------------------------------------------------
+-void tTJSNI_VideoOverlay::SetAudioBalance(tjs_int b) {}
++void tTJSNI_VideoOverlay::SetAudioBalance(tjs_int b) { Balance = b; }   // solo se recuerda
+ //---------------------------------------------------------------------------
+ tjs_int tTJSNI_VideoOverlay::GetAudioVolume() {
+ 	if (mPlayer) {
+@@ -672,28 +709,28 @@ void tTJSNI_VideoOverlay::SetAudioVolume(tjs_int b) {
+ //---------------------------------------------------------------------------
+ tjs_uint tTJSNI_VideoOverlay::GetNumberOfAudioStream()
+ {
+-	return 0;
++	return mPlayer && mPlayer->IsAudioAvailable() ? 1 : 0;
+ }
+ //---------------------------------------------------------------------------
+-void tTJSNI_VideoOverlay::SelectAudioStream(tjs_uint n) {}
++void tTJSNI_VideoOverlay::SelectAudioStream(tjs_uint n) { if( Mudo && mPlayer ) { Mudo = false; mPlayer->SetVolume( VolumenMudo ); } }
+ //---------------------------------------------------------------------------
+ tjs_int tTJSNI_VideoOverlay::GetEnabledAudioStream()
+ {
+-	return 0;
++	return GetNumberOfAudioStream() && !Mudo ? 0 : -1;
+ }
+ //---------------------------------------------------------------------------
+-void tTJSNI_VideoOverlay::DisableAudioStream() {}
++void tTJSNI_VideoOverlay::DisableAudioStream() { if( !Mudo && mPlayer ) { Mudo = true; VolumenMudo = mPlayer->Volume(); mPlayer->SetVolume( 0.0f ); } }
+ //---------------------------------------------------------------------------
+ tjs_uint tTJSNI_VideoOverlay::GetNumberOfVideoStream()
+ {
+-	return 0;
++	return mPlayer ? 1 : 0;
+ }
+ //---------------------------------------------------------------------------
+ void tTJSNI_VideoOverlay::SelectVideoStream(tjs_uint n) {}
+ //---------------------------------------------------------------------------
+ tjs_int tTJSNI_VideoOverlay::GetEnabledVideoStream()
+ {
+-	return 0;
++	return mPlayer ? 0 : -1;
+ }
+ //---------------------------------------------------------------------------
+ void tTJSNI_VideoOverlay::SetMixingLayer( tTJSNI_BaseLayer *l )
+@@ -758,152 +795,128 @@ tjs_uint tTJSNI_VideoOverlay::GetMixingMovieBGColor()
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetContrastRangeMin()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetContrastRangeMax()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetContrastDefaultValue()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetContrastStepSize()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetContrast()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ void tTJSNI_VideoOverlay::SetContrast( tjs_real v )
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetBrightnessRangeMin()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetBrightnessRangeMax()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetBrightnessDefaultValue()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetBrightnessStepSize()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetBrightness()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ void tTJSNI_VideoOverlay::SetBrightness( tjs_real v )
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetHueRangeMin()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetHueRangeMax()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetHueDefaultValue()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetHueStepSize()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetHue()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ void tTJSNI_VideoOverlay::SetHue( tjs_real v )
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetSaturationRangeMin()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetSaturationRangeMax()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetSaturationDefaultValue()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetSaturationStepSize()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ tjs_real tTJSNI_VideoOverlay::GetSaturation()
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+-	return 0.0f;
++	return -1.0;   // como en Windows cuando la tarjeta no da estos ajustes
+ }
+ //---------------------------------------------------------------------------
+ void tTJSNI_VideoOverlay::SetSaturation( tjs_real v )
+ {
+-	TJS_eTJSError(TJSNotImplemented);
+ }
+ //---------------------------------------------------------------------------
+ tjs_int tTJSNI_VideoOverlay::GetOriginalWidth()
+ {
+-	return 0;
++	return mPlayer ? mPlayer->Width() : 0;
+ }
+ //---------------------------------------------------------------------------
+ tjs_int tTJSNI_VideoOverlay::GetOriginalHeight()
+ {
+-	return 0;
++	return mPlayer ? mPlayer->Height() : 0;
+ }
+ 
+ //---------------------------------------------------------------------------
+diff --git a/generic/visual/VideoOvlImpl.h b/generic/visual/VideoOvlImpl.h
+index 4f2e65b..362827b 100644
+--- a/generic/visual/VideoOvlImpl.h
++++ b/generic/visual/VideoOvlImpl.h
+@@ -58,6 +58,15 @@ class tTJSNI_VideoOverlay : public tTJSNI_BaseVideoOverlay
+ 	//! perLoop を発火する (WINVER の vsEnded / EC_COMPLETE → 巻き戻しと同じ形)。
+ 	bool LoopPlay;
+ 
++	// Wolfrium: lo que en Windows llevaban los mensajes de DirectShow
++	int SegLoopStartFrame, SegLoopEndFrame, EventFrame, StopFrame;
++	bool IsEventPast;
++	bool Andando;                  // desde play() ya se ha visto en marcha: si deja de estarlo, es que ha terminado
++	tjs_uint32 PlayTick;
++	std::atomic<bool> NuevaImagen; // overlay: llego una imagen a la ventana y falta avisar con onFrameUpdate
++	tjs_int Balance; tjs_real Velocidad; bool Mudo; float VolumenMudo;
++	bool AvisaPeriodo(tjs_int cuadro); // bucle por tramos, evento de periodo y cuadro final; true = no pintar este cuadro
++
+ 	// overlay 動画 (非 layer) を DrawDevice へ pull 型で渡す presenter。現在の DrawDevice が
+ 	// 対応 host を公開していれば登録して使い (SDL 等)、無ければ従来 push (UpdateVideo) へ
+ 	// フォールバックする。実体は環境別 (sdl3/visual/SDLVideoPresenter.cpp 等)。
+@@ -110,7 +119,7 @@ public:
+ 	void Prepare();
+ 
+ 	void SetSegmentLoop( int comeFrame, int goFrame );
+-	void CancelSegmentLoop() {}
++	void CancelSegmentLoop() { SegLoopStartFrame = -1; SegLoopEndFrame = -1; }
+ 	void SetPeriodEvent( int eventFrame );
+ 
+ 	void SetStopFrame( tjs_int f );
+@@ -159,9 +168,9 @@ public:
+ 	tjs_real GetPlayRate();
+ 	void SetPlayRate(tjs_real r);
+ 
+-	tjs_int GetSegmentLoopStartFrame() { return 0; }
+-	tjs_int GetSegmentLoopEndFrame() { return 0; }
+-	tjs_int GetPeriodEventFrame() { return 0; }
++	tjs_int GetSegmentLoopStartFrame() { return SegLoopStartFrame; }
++	tjs_int GetSegmentLoopEndFrame() { return SegLoopEndFrame; }
++	tjs_int GetPeriodEventFrame() { return EventFrame; }
+ 
+ 	tjs_int GetAudioBalance();
+ 	void SetAudioBalance(tjs_int b);
+diff --git a/sdl3/base/FileImpl.cpp b/sdl3/base/FileImpl.cpp
+index 6fc5501..54ebd77 100644
+--- a/sdl3/base/FileImpl.cpp
++++ b/sdl3/base/FileImpl.cpp
+@@ -9,6 +9,17 @@
+ #include <SDL3/SDL_storage.h>
+ 
+ #include "app.h"
++#include "SinMayusculas.h"
++
++// Wolfrium: en Android, el nombre real aunque cambien las mayusculas
++#if defined(_WIN32)
++static inline void WolfReal(std::string &) {}
++static inline void WolfOlvida() {}
++#else
++static SinMayusculas WolfNombres;
++static inline void WolfReal(std::string &p) { p = WolfNombres.real(p); }
++static inline void WolfOlvida() { WolfNombres.olvida(); }
++#endif
+ 
+ /**
+  * 吉里吉里用ローカルファイルインターフェース 標準関数
+@@ -68,6 +79,7 @@ SDL3FileSystem::GetListAt(const tjs_char *name, std::function<void(const tjs_cha
+ 	// Convert tjs_char* to UTF-8 for SDL3
+ 	std::string path_utf8;
+ 	TVPUtf16ToUtf8(path_utf8, name);
++	WolfReal(path_utf8);
+ 	
+ 	SDL_PathInfo pathInfo;
+ 	if (SDL_GetPathInfo(path_utf8.c_str(), &pathInfo) && pathInfo.type == SDL_PATHTYPE_DIRECTORY) {
+@@ -103,8 +115,10 @@ SDL3FileSystem::RemoveDirectory(const tjs_char *path)
+ 	// Convert tjs_char* to UTF-8 for SDL3
+ 	std::string path_utf8;
+ 	TVPUtf16ToUtf8(path_utf8, path);
++	WolfReal(path_utf8);
+ 	TVPLOG_DEBUG("Removing directory: {}", path_utf8);
+ 
++	WolfOlvida();
+ 	return SDL_RemovePath(path_utf8.c_str());
+ }
+ 
+@@ -114,8 +128,10 @@ SDL3FileSystem::MakeDirectory(const tjs_char *path)
+ 	// Convert tjs_char* to UTF-8 for SDL3
+ 	std::string path_utf8;
+ 	TVPUtf16ToUtf8(path_utf8, path);
++	WolfReal(path_utf8);
+ 	TVPLOG_DEBUG("Creating directory: {}", path_utf8);
+ 	
++	WolfOlvida();
+ 	return SDL_CreateDirectory(path_utf8.c_str());
+ }
+ 
+@@ -125,14 +141,9 @@ SDL3FileSystem::ExistentFile(const tjs_char *path)
+ 	// Convert tjs_char* to UTF-8 for SDL3
+ 	std::string path_utf8;
+ 	TVPUtf16ToUtf8(path_utf8, path);
++	WolfReal(path_utf8);
+ 	//TVPLOG_DEBUG("Checking if file exists: {}", path_utf8);
+ 
+-	// path_utf8 の中に　& という文字が含まれている場合は低層で abort されるので false　を返す
+-	if (path_utf8.find('&') != std::string::npos) {
+-		TVPLOG_ERROR("Path contains invalid character '&': {}", path_utf8);
+-		return false;
+-	}
+-
+ 	SDL_PathInfo pathInfo;
+ 	return SDL_GetPathInfo(path_utf8.c_str(), &pathInfo) && pathInfo.type == SDL_PATHTYPE_FILE;
+ }
+@@ -143,6 +154,7 @@ SDL3FileSystem::ExistentFolder(const tjs_char *path)
+ 	// Convert tjs_char* to UTF-8 for SDL3
+ 	std::string path_utf8;
+ 	TVPUtf16ToUtf8(path_utf8, path);
++	WolfReal(path_utf8);
+ 	TVPLOG_DEBUG("Checking if folder exists: {}", path_utf8);
+ 
+ 	SDL_PathInfo pathInfo;
+@@ -155,8 +167,10 @@ SDL3FileSystem::RemoveFile(const tjs_char *path)
+ 	// Convert tjs_char* to UTF-8 for SDL3
+ 	std::string path_utf8;
+ 	TVPUtf16ToUtf8(path_utf8, path);
++	WolfReal(path_utf8);
+ 	TVPLOG_DEBUG("Removing file: {}", path_utf8);
+ 
++	WolfOlvida();
+ 	return SDL_RemovePath(path_utf8.c_str());
+ }
+ 
+@@ -166,9 +180,12 @@ SDL3FileSystem::MoveFile(const tjs_char *fromFile, const tjs_char *toFile)
+ 	// Convert paths to UTF-8 for SDL3
+ 	std::string from_utf8, to_utf8;
+ 	TVPUtf16ToUtf8(from_utf8, fromFile);
++	WolfReal(from_utf8);
+ 	TVPUtf16ToUtf8(to_utf8, toFile);
++	WolfReal(to_utf8);
+ 	TVPLOG_DEBUG("Moving file from {} to {}", from_utf8, to_utf8);
+ 
++	WolfOlvida();
+ 	return SDL_RenamePath(from_utf8.c_str(), to_utf8.c_str());
+ }
+ 
+@@ -340,6 +357,8 @@ SDL3FileSystem::OpenStream(const tjs_char *path, const tjs_uint32 flags)
+ {
+ 	std::string file_path_utf8;
+ 	TVPUtf16ToUtf8(file_path_utf8, path);
++	WolfReal(file_path_utf8);
++	if ((flags & TJS_BS_ACCESS_MASK) != TJS_BS_READ) WolfOlvida();
+ 	iTJSBinaryStream *stream = SDL_OpenStream(file_path_utf8.c_str(), flags);
+ 	if (stream) return stream;
+ 	return CreateStreamFromSDL(file_path_utf8.c_str(), flags);
+@@ -368,6 +387,7 @@ SDL3FileSystem::LastModifiedFileTime(const tjs_char *path)
+ {
+ 	std::string file_path_utf8;
+ 	TVPUtf16ToUtf8(file_path_utf8, path);
++	WolfReal(file_path_utf8);
+ 	SDL_PathInfo pathInfo;
+ 	// フォルダの時刻も返す (WINVER の GetFileAttributesExW と同じ。Storages.getTime 用)
+ 	if (SDL_GetPathInfo(file_path_utf8.c_str(), &pathInfo) &&
+@@ -387,6 +407,7 @@ SDL3FileSystem::FileSize(const tjs_char *path)
+ {
+ 	std::string file_path_utf8;
+ 	TVPUtf16ToUtf8(file_path_utf8, path);
++	WolfReal(file_path_utf8);
+ 	SDL_PathInfo pathInfo;
+ 	if (SDL_GetPathInfo(file_path_utf8.c_str(), &pathInfo) && pathInfo.type == SDL_PATHTYPE_FILE) {
+ 		return static_cast<tjs_uint64>(pathInfo.size);
+diff --git a/sdl3/base/SinMayusculas.h b/sdl3/base/SinMayusculas.h
+new file mode 100644
+index 0000000..8b17746
+--- /dev/null
++++ b/sdl3/base/SinMayusculas.h
+@@ -0,0 +1,48 @@
++// Wolfrium: Windows no distingue mayusculas en los nombres de archivo y los juegos cuentan con ello ("BGM/Tema.ogg" pedido
++// como "bgm/tema.ogg"). En Android si se distinguen: si el nombre exacto no esta, se busca el que solo cambia en eso.
++// Sin dependencias del motor, para poder probarlo aparte (kirikiri/android/pruebas/mayusculas.cpp).
++#pragma once
++#if !defined(_WIN32)
++#include <dirent.h>
++#include <unistd.h>
++#include <map>
++#include <mutex>
++#include <string>
++
++class SinMayusculas {
++	std::mutex cerrojo;
++	std::map<std::string, std::map<std::string, std::string>> carpetas; // carpeta -> nombre en minusculas -> nombre real
++
++	static std::string baja(std::string s) { for (char &c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
++
++	std::string busca(const std::string &p) {
++		if (p.empty() || p == "/" || access(p.c_str(), F_OK) == 0) return p;
++		std::string fin; // la barra final se conserva
++		std::string s = p;
++		while (s.size() > 1 && s.back() == '/') { fin = "/"; s.pop_back(); }
++		const size_t k = s.rfind('/');
++		if (k == std::string::npos) return p;
++		const std::string nombre = s.substr(k + 1), madre = k ? busca(s.substr(0, k)) : "", ruta = madre + "/";
++		auto it = carpetas.find(ruta);
++		if (it == carpetas.end()) {
++			auto &m = carpetas[ruta];
++			if (DIR *d = opendir(ruta.c_str())) {
++				while (dirent *e = readdir(d)) m.emplace(baja(e->d_name), e->d_name);
++				closedir(d);
++			}
++			it = carpetas.find(ruta);
++		}
++		auto n = it->second.find(baja(nombre));
++		return ruta + (n == it->second.end() ? nombre : n->second) + fin;
++	}
++
++public:
++	std::string real(const std::string &p) {
++		if (access(p.c_str(), F_OK) == 0) return p; // lo normal
++		std::lock_guard<std::mutex> l(cerrojo);
++		return busca(p);
++	}
++	// Se crea, borra o cambia de nombre un archivo: lo apuntado deja de valer
++	void olvida() { std::lock_guard<std::mutex> l(cerrojo); carpetas.clear(); }
++};
++#endif
+diff --git a/sdl3/environ/app.cpp b/sdl3/environ/app.cpp
+index e342027..4ce428b 100644
+--- a/sdl3/environ/app.cpp
++++ b/sdl3/environ/app.cpp
+@@ -1512,7 +1512,8 @@ SDL3Application::AppEvent(const SDL_Event& event)
+ 		// SDL_SetWindowModal が効く環境では OS 側でも弾かれるが、未対応環境
+ 		// (と、既にキューに積まれていたイベント) のためにここでも排他する。
+ 		TTVPWindowForm* modal = TTVPWindowForm::GetModalWindowForm();
+-		if (modal && modal != form && IsUserInputEvent(event)) {
++		if (modal && modal != form && IsUserInputEvent(event) &&
++			(modal->NativeWindowHandle() || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)) { // Wolfrium: ver Huesped
+ 			return SDL_APP_CONTINUE;
+ 		}
+ 		form->AppEvent(event); // イベントを無視
+@@ -1688,7 +1689,12 @@ SDL3Application::InitDataPath()
+ #endif
+ #else
+ 	// モバイル / WIN32 でもデスクトップでない機種 (Xbox 等) は user:// (SDL storage)
++	// -datapath: carpeta local propia de cada juego (WolfKiri)
+ 	_DataPath = TJS_W("user://./");
++	if (TVPGetCommandLine(TJS_W("-datapath"), &val)) {
++		const tjs_string dir = ((ttstr)val).AsStdString();
++		if (!dir.empty()) _DataPath = dir.back() == TJS_W('/') ? dir : dir + TJS_W("/");
++	}
+ #endif
+ 
+ 	return _DataPath;
+diff --git a/sdl3/environ/app.h b/sdl3/environ/app.h
+index 0f1e409..6efbce3 100644
+--- a/sdl3/environ/app.h
++++ b/sdl3/environ/app.h
+@@ -82,6 +82,14 @@ protected:
+ 	void TouchMouseFlushPending();
+ 	void TouchMouseReset();
+ 
++	// Wolfrium: ventana modal sin ventana propia (Android solo da una). compat.tjs la dibuja centrada dentro de la
++	// principal y la principal le pasa sus toques, clics y teclas.
++	bool mHuespedPulsado = false; //!< el boton del raton se pulso dentro de ella
++	SDL3WindowForm *Huesped() const;
++	SDL3WindowForm *ConVentana(), *ConTeclas();
++	void PideTeclado();
++	void SendMouseMessage(tjs_int type, int button, int shift, int x, int y);
++
+ public:
+ 	virtual void *NativeWindowHandle() const {
+ 		return mWindow;
+@@ -122,6 +130,7 @@ public:
+ 	// focus がある間だけ SDL_StartTextInput する (Deck では Steam OSK が出る)。
+ 	virtual void SetImeMode(tTVPImeMode mode) override;
+ 	virtual void ResetImeMode() override;
++	virtual void SetAttentionPoint(tjs_int x, tjs_int y, const struct tTVPFont *font) override;
+ 
+ 	// --- ウィンドウの位置 / サイズ / 装飾 -------------------------------
+ 	// generic の既定は「位置もサイズも取れない空実装」なので、ウィンドウ装飾を
+diff --git a/sdl3/environ/form.cpp b/sdl3/environ/form.cpp
+index cf584a4..2ad14b4 100644
+--- a/sdl3/environ/form.cpp
++++ b/sdl3/environ/form.cpp
+@@ -28,6 +28,7 @@
+ #include <SDL3/SDL_platform_defines.h>  // SDL_PLATFORM_IOS
+ #include <stdio.h>
+ #include <string>
++#include <atomic>
+ #include <unordered_map>
+ 
+ // ----------------------------------------------------
+@@ -76,7 +77,7 @@ static bool TVPIsSteamDeck()
+ // true)。 ベースラインで StartTextInput すると入力欄が無くても仮想キーボードが出る。
+ static bool TVPIsFloatingScreenKeyboardPlatform()
+ {
+-#if defined(SDL_PLATFORM_IOS)
++#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID) // Wolfrium: en Android tambien, o no sale el teclado al escribir un nombre
+ 	return true;
+ #else
+ 	return TVPIsSteamDeck();
+@@ -111,15 +112,51 @@ static bool TVPScreenKeyboardIsFloating()
+ // 従来どおり開始しない (入力手段はゲーム側ソフトキーボード / Elements の VK)。
+ // Elements ダイアログのテキスト欄は別経路
+ // (ElementsDialogManager::UpdateFocusDrivenTextInput) が同じ考え方で制御する。
++//
++// Wolfrium: en Android el teclado lo lleva la app con un cuadro de texto real (Teclado.java). El de SDL es una vista vacia
++// que no contesta a getExtractedText, y hay teclados (SwiftKey) que entonces descartan todas las pulsaciones.
++#ifdef SDL_PLATFORM_ANDROID
++extern "C" { void (*WolfTeclado)(bool si, int x, int y) = nullptr; } // la pone wolfkiri.cpp
++#endif
++static SDL_Point sDondeEscribe = { 0, 0 };
++static Uint32 sTextoEvent = 0;
++static std::atomic<SDL_WindowID> sTextoVentana{0};
++
++// Lo escrito, en UTF-16: "\b" borra y "\r" es Intro. Desde cualquier hilo; entra en la cola de SDL para no adelantarse a los toques.
++#ifdef WOLFKIRI_PRUEBA_TOQUE
++extern "C" __declspec(dllexport)
++#else
++extern "C"
++#endif
++void WolfTexto(const Uint16 *t, int n)
++{
++	const SDL_WindowID v = sTextoVentana;
++	if (!v || n <= 0) return;
++	SDL_Event e;
++	SDL_zero(e);
++	e.type = sTextoEvent;
++	e.user.windowID = v;
++	e.user.code = n;
++	e.user.data1 = SDL_malloc(n * sizeof *t);
++	if (!e.user.data1) return;
++	SDL_memcpy(e.user.data1, t, n * sizeof *t);
++	if (!SDL_PushEvent(&e)) SDL_free(e.user.data1);
++}
++
+ static void TVPUpdateBaselineTextInput(SDL_Window* window, tTVPImeMode imeMode)
+ {
+ 	if (!window) return;
++	if (!sTextoEvent) sTextoEvent = SDL_RegisterEvents(1);
++	sTextoVentana = SDL_GetWindowID(window);
+ 	const bool want = TVPBaselineTextInputWanted() ||
+ 	                  (imeMode != ::imDisable && TVPScreenKeyboardIsFloating());
+ 	TVPLOG_INFO("BaselineTextInput: driver={} screenKB={} hasKB={} steamdeck={} imeMode={} -> {}",
+ 		SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "(null)",
+ 		SDL_HasScreenKeyboardSupport(), SDL_HasKeyboard(), TVPIsSteamDeck(),
+ 		(int)imeMode, want ? "start" : "stop");
++#ifdef SDL_PLATFORM_ANDROID
++	if (WolfTeclado) { WolfTeclado(want, sDondeEscribe.x, sDondeEscribe.y); return; }
++#endif
+ 	if (want) {
+ 		SDL_StartTextInput(window);
+ 	} else {
+@@ -219,7 +256,9 @@ SDL3WindowForm::SDL3WindowForm(class tTJSNI_Window* win)
+ 	int height = 32;
+ #endif
+ 	// ウィンドウ作成
+-	mWindow = SDL_CreateWindow("", width, height, flags);
++	// Wolfrium: -wolfunaventana hace en el PC lo mismo que Android, negar la segunda ventana (banco de pruebas)
++	const bool negada = Application && Application->MainWindowForm() != this && TVPGetCommandLine(TJS_W("-wolfunaventana"), nullptr);
++	mWindow = negada ? nullptr : SDL_CreateWindow("", width, height, flags);
+ #if defined(TVP_USE_OPENGL)
+ 	if (mWindow && (flags & SDL_WINDOW_OPENGL) && TVPIsBootTestStage("windowgl")) {
+ 		// GL 付きの生成だけ人工的に失敗させて、 下の「GL 無しで作り直し」を確かめる
+@@ -227,7 +266,7 @@ SDL3WindowForm::SDL3WindowForm(class tTJSNI_Window* win)
+ 		mWindow = nullptr;
+ 		SDL_SetError("forced by -boottest=windowgl");
+ 	}
+-	if (!mWindow && (flags & SDL_WINDOW_OPENGL)) {
++	if (!mWindow && !negada && (flags & SDL_WINDOW_OPENGL)) {
+ 		// SDL_WINDOW_OPENGL を付けた SDL_CreateWindow は、 その場で GL/GLES の
+ 		// ライブラリを読みに行く。 そのため **GL をまったく使わない構成
+ 		// (drawdevice="sdl" = SDL_Renderer 経路) でも**、 GL を初期化できない
+@@ -297,6 +336,7 @@ SDL3WindowForm::SDL3WindowForm(class tTJSNI_Window* win)
+ 			TVPAbortBoot("E-WINDOW-01", "SDL_CreateWindow failed", detail,
+ 				tTVPBootHint::Window);
+ 		}
++		mFixedSurfaceWidth = mFixedSurfaceHeight = 0; // Wolfrium: su tamano es el que pida el juego
+ 	}
+ 	mEnableTouch = checkTouchDevice();
+ }
+@@ -307,9 +347,56 @@ SDL3WindowForm::SDL3WindowForm(class tTJSNI_Window* win)
+ // TVPUpdateBaselineTextInput のコメント参照)。
+ void SDL3WindowForm::SetImeMode(tTVPImeMode mode)
+ {
+-	if (mImeMode == mode) return;
++	// Wolfrium: el mismo modo otra vez = se ha tocado el cuadro que ya tenia el foco (el teclado pudo cerrarse con Atras)
++	if (mImeMode == mode && (mode == ::imDisable || !TVPScreenKeyboardIsFloating())) return;
+ 	mImeMode = mode;
+-	TVPUpdateBaselineTextInput(mWindow, mImeMode);
++	if (ConTeclas() == this) PideTeclado();
++}
++
++// Wolfrium: con una sola ventana de SDL, la que la tiene: esta o la principal
++SDL3WindowForm *SDL3WindowForm::ConVentana()
++{
++	return mWindow || !Application ? this : static_cast<SDL3WindowForm*>(Application->MainWindowForm());
++}
++
++// Wolfrium: la que recibe lo que se escribe: la modal dibujada dentro de la principal o la propia
++SDL3WindowForm *SDL3WindowForm::ConTeclas()
++{
++	SDL3WindowForm *p = ConVentana(), *h = p ? p->Huesped() : nullptr;
++	return h ? h : p;
++}
++
++void SDL3WindowForm::PideTeclado()
++{
++	SDL3WindowForm *p = ConVentana(), *t = ConTeclas();
++	if (p && t) TVPUpdateBaselineTextInput(p->mWindow, t->mImeMode);
++}
++
++// Wolfrium: donde se escribe, para que la pantalla suba si el teclado lo tapa
++void SDL3WindowForm::SetAttentionPoint(tjs_int x, tjs_int y, const struct tTVPFont *)
++{
++	SDL3WindowForm *p = ConVentana();
++	if (!p || !p->mWindow || ConTeclas() != this) return;
++	if (p == this) TranslateDrawAreaToWindow(x, y);
++	else {
++		// dibujada en el centro de la principal: la cuenta contraria a la de SendMouseMessage
++		if (!TJSNativeInstance || !p->TJSNativeInstance) return;
++		iTVPDrawDevice *suya = p->TJSNativeInstance->GetDrawDevice(), *mia = TJSNativeInstance->GetDrawDevice();
++		if (!mia || !suya) return;
++		tjs_int ancho = 0, alto = 0, w = 0, a = 0;
++		suya->GetSrcSize(ancho, alto);
++		mia->GetSrcSize(w, a);
++		const tTVPRect &r = p->TJSNativeInstance->GetDestRect(), &d = TJSNativeInstance->GetDestRect();
++		if (ancho <= 0 || alto <= 0 || d.get_width() <= 0 || d.get_height() <= 0) return;
++		x = r.left + ((tjs_int64)x * w / d.get_width() + (ancho - w) / 2) * r.get_width() / ancho;
++		y = r.top + ((tjs_int64)y * a / d.get_height() + (alto - a) / 2) * r.get_height() / alto;
++	}
++	sDondeEscribe = { (int)x, (int)y };
++#ifdef SDL_PLATFORM_ANDROID
++	if (WolfTeclado) return;
++#endif
++	SDL_Rect r = { (int)x, (int)y, 1, 1 };
++	SDL_SetTextInputArea(p->mWindow, &r, 0);
+ }
+ 
+ void SDL3WindowForm::ResetImeMode()
+@@ -478,8 +565,8 @@ SDL3WindowForm::GetSurfaceSize(int &w, int &h) const
+ 		w = ToPixel(w);
+ 		h = ToPixel(h);
+ 	} else {
+-		w = 0;
+-		h = 0;
++		w = mSurfaceWidth;
++		h = mSurfaceHeight;
+ 	}
+ }
+ 
+@@ -545,14 +632,38 @@ int SDL3WindowForm::ToPixel(int pt) const
+ //---------------------------------------------------------------------------
+ // タッチ専用環境の自前タッチ→マウス変換 (2 本指タップ = 戻る)
+ //---------------------------------------------------------------------------
+-#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
++#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID) || defined(WOLFKIRI_PRUEBA_TOQUE)
+ #define TVP_OWN_TOUCH_MOUSE 1
+ #endif
+ 
+ #ifdef TVP_OWN_TOUCH_MOUSE
++extern bool WolfToqueCtrl, WolfToqueCtrlUsado; // key.cpp
+ namespace {
++// Wolfrium: un dedo quieto este tiempo mantiene Ctrl (avance rapido) hasta soltarlo. La pulsacion del raton
++// espera hasta entonces para que, al empezar a avanzar, no se active lo que haya debajo del dedo.
++const Uint32 kMantenerMs  = 2000;    // con 450 un toque lento ya adelantaba
++const Uint32 kRepetirMs   = 60;      // repeticion de la tecla, como un teclado
++Uint64       sProximo     = 0;       // cuando toca el siguiente aviso; los de toques anteriores se ignoran
++float        Holgura(SDL_Window* w)  // lo que puede temblar un dedo quieto: 8 dp, en pixeles
++{
++	float e = SDL_GetWindowDisplayScale(w);
++	return 12.0f > 8.0f * e ? 12.0f : 8.0f * e;
++}
++void TeclaCtrl(SDL_Window* w, bool abajo, bool repite)
++{
++	SDL_Event k;
++	SDL_zero(k);
++	k.type = abajo ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
++	k.key.windowID = SDL_GetWindowID(w);
++	k.key.key = SDLK_LCTRL;
++	k.key.scancode = SDL_SCANCODE_LCTRL;
++	k.key.mod = SDL_KMOD_LCTRL;          // con esto llega tambien VK_CONTROL, la que miran los juegos
++	k.key.down = abajo;
++	k.key.repeat = repite;
++	SDL_PushEvent(&k);
++}
+ // 1 本目のマウスダウンを保留する時間。 この間に 2 本目が触れたら 2 本指ジェスチャ
+-const Uint32 kTouchHoldMs      = 100;
++const Uint32 kTouchHoldMs      = kMantenerMs;
+ // 2 本指タップと見なす最大時間 / 1 本目の移動許容量 (ウィンドウ座標)
+ const Uint64 kTwoFingerTapNs   = 500ull * 1000 * 1000;
+ const float  kTouchSlop        = 12.0f;
+@@ -572,10 +683,82 @@ Uint32 TouchHoldTimer(void* userdata, SDL_TimerID, Uint32)
+ 	SDL_PushEvent(&e);
+ 	return 0;
+ }
++void EsperaToque(SDL_Window* w, Uint32 ms)
++{
++	sProximo = SDL_GetTicksNS() + SDL_MS_TO_NS(ms);
++	SDL_AddTimer(ms, TouchHoldTimer, (void*)(uintptr_t)SDL_GetWindowID(w));
++}
+ } // namespace
+ 
++#ifdef WOLFKIRI_PRUEBA_TOQUE
++// Banco de pruebas de PC: un dedo fingido sobre la ventana visible
++extern "C" __declspec(dllexport) void WolfToquePrueba(int tipo, double x, double y)
++{
++	SDL_Event e;
++	SDL_zero(e);
++	if (tipo >= 100) { // lo que manda Android: a segundo plano, de vuelta y salir
++		e.type = tipo == 100 ? SDL_EVENT_WILL_ENTER_BACKGROUND : tipo == 101 ? SDL_EVENT_DID_ENTER_FOREGROUND : SDL_EVENT_QUIT;
++		SDL_PushEvent(&e);
++		return;
++	}
++	const int dedo = tipo / 10; // 0-2: primer dedo; 10-12: segundo
++	tipo %= 10;
++	e.type = tipo == 0 ? SDL_EVENT_FINGER_DOWN : tipo == 1 ? SDL_EVENT_FINGER_UP : SDL_EVENT_FINGER_MOTION;
++	e.tfinger.timestamp = SDL_GetTicksNS();
++	e.tfinger.fingerID = 7 + dedo;
++	e.tfinger.x = (float)x;
++	e.tfinger.y = (float)y;
++	int n = 0;
++	SDL_Window** w = SDL_GetWindows(&n);
++	for (int i = 0; i < n; i++)
++		if (!(SDL_GetWindowFlags(w[i]) & SDL_WINDOW_HIDDEN)) { e.tfinger.windowID = SDL_GetWindowID(w[i]); break; }
++	SDL_free(w);
++	SDL_PushEvent(&e);
++}
++#endif
++
++SDL3WindowForm *SDL3WindowForm::Huesped() const
++{
++	TTVPWindowForm *m = GetModalWindowForm();
++	return m && m != this && !m->NativeWindowHandle() ? static_cast<SDL3WindowForm*>(m) : nullptr;
++}
++
++// x, y: superficie de esta ventana. Con una ventana huesped se pasan a la suya: la misma cuenta que _wk_Huesped (compat.tjs)
++void SDL3WindowForm::SendMouseMessage(tjs_int type, int button, int shift, int x, int y)
++{
++	SDL3WindowForm *h = Huesped();
++	if (!h) {
++		TTVPWindowForm::SendMouseMessage(type, button, shift, x, y);
++		return;
++	}
++	if (!TJSNativeInstance || !h->TJSNativeInstance) return;
++	iTVPDrawDevice *mia = TJSNativeInstance->GetDrawDevice(), *suya = h->TJSNativeInstance->GetDrawDevice();
++	if (!mia || !suya) return;
++	tjs_int ancho = 0, alto = 0, w = 0, a = 0;
++	mia->GetSrcSize(ancho, alto);
++	suya->GetSrcSize(w, a);
++	const tTVPRect &r = TJSNativeInstance->GetDestRect(), &d = h->TJSNativeInstance->GetDestRect();
++	if (ancho <= 0 || alto <= 0 || w <= 0 || a <= 0 || r.get_width() <= 0 || r.get_height() <= 0 || d.get_width() <= 0 || d.get_height() <= 0) return;
++	const double cx = (double)(x - r.left) * ancho / r.get_width() - (ancho - w) / 2;
++	const double cy = (double)(y - r.top) * alto / r.get_height() - (alto - a) / 2;
++	const bool dentro = cx >= 0 && cy >= 0 && cx < w && cy < a;
++	if (type == AM_MOUSE_DOWN || type == AM_MOUSE_DBLCLK) {
++		if (!dentro) return;
++		h->mHuespedPulsado = true;
++	} else if (type == AM_MOUSE_UP) {
++		if (!h->mHuespedPulsado) return;
++		h->mHuespedPulsado = false;
++	} else if (type == AM_MOUSE_WHEEL && !dentro) return;
++	h->TTVPWindowForm::SendMouseMessage(type, button, shift,
++		d.left + (int)SDL_floor(cx * d.get_width() / w), d.top + (int)SDL_floor(cy * d.get_height() / a));
++}
++
+ void SDL3WindowForm::TouchMouseReset()
+ {
++	if (WolfToqueCtrl) {
++		WolfToqueCtrl = false;
++		if (mWindow) TeclaCtrl(mWindow, false, false);
++	}
+ 	mTouchMouse.active = mTouchMouse.pending = mTouchMouse.mouseDown = mTouchMouse.twoFinger = false;
+ 	mTouchMouse.twoFingerScroll = false;
+ 	mTouchMouse.scrollAccum = 0;
+@@ -631,8 +814,7 @@ void SDL3WindowForm::TouchMouseFinger(const SDL_Event& event)
+ 			++mTouchMouse.generation;
+ 			SendMouseMessage(AM_MOUSE_MOVE, 0, 0, (int)sx, (int)sy);   // ホバー位置合わせ
+ 			if (!sTouchTimerEvent) sTouchTimerEvent = SDL_RegisterEvents(1);
+-			SDL_AddTimer(kTouchHoldMs, TouchHoldTimer,
+-				(void*)(uintptr_t)SDL_GetWindowID(mWindow));
++			EsperaToque(mWindow, kTouchHoldMs);
+ 		} else if (mTouchMouse.pending && !mTouchMouse.twoFinger) {
+ 			// 保留中に 2 本目 → 左クリックは出さず 2 本指ジェスチャにする
+ 			mTouchMouse.pending = false;
+@@ -662,7 +844,8 @@ void SDL3WindowForm::TouchMouseFinger(const SDL_Event& event)
+ 		}
+ 		if (mTouchMouse.pending) {
+ 			float dx = wx - mTouchMouse.wx, dy = wy - mTouchMouse.wy;
+-			if (dx * dx + dy * dy < kTouchSlop * kTouchSlop) break;
++			const float h = Holgura(mWindow);
++			if (dx * dx + dy * dy < h * h) break;
+ 			TouchMouseFlushPending();     // 動き出したら押下を確定してドラッグへ
+ 		}
+ 		if (mTouchMouse.mouseDown)
+@@ -677,7 +860,8 @@ void SDL3WindowForm::TouchMouseFinger(const SDL_Event& event)
+ 				const bool tap = event.type == SDL_EVENT_FINGER_UP && !mTouchMouse.twoFingerScroll &&
+ 					event.tfinger.timestamp - mTouchMouse.downNs <= kTwoFingerTapNs;
+ 				TouchMouseReset();
+-				if (tap) {
++				if (tap && Huesped()) Huesped()->Close(); // Wolfrium: como la X de su marco, que aqui no se ve
++				else if (tap) {
+ 					// 2 本指タップ = 戻る。 ESC キーとして SDL のイベントキューへ積む
+ 					// (System.registerHotKey 等の通常のキー経路をそのまま通すため)
+ 					TVPLOG_INFO("two-finger tap -> ESC");
+@@ -695,6 +879,15 @@ void SDL3WindowForm::TouchMouseFinger(const SDL_Event& event)
+ 			break;
+ 		}
+ 		if (event.tfinger.fingerID != mTouchMouse.primary) break;
++		if (WolfToqueCtrl) {
++			// Si el juego no consulto Ctrl (menus, botones), fue un toque lento: se entrega como clic
++			const bool usado = WolfToqueCtrlUsado;
++			TVPLOG_INFO("hold end, ctrl used={}", (int)usado);
++			if (usado) { TouchMouseReset(); break; }
++			WolfToqueCtrl = false;
++			TeclaCtrl(mWindow, false, false);
++			mTouchMouse.pending = event.type == SDL_EVENT_FINGER_UP;
++		}
+ 		if (event.type == SDL_EVENT_FINGER_UP) {
+ 			TouchMouseFlushPending();     // 保留中のタップは押下→解放を一度に送る
+ 			if (mTouchMouse.mouseDown)
+@@ -841,8 +1034,9 @@ extern "C" void krkrz_jspi_wait_frame();
+ void
+ SDL3WindowForm::ShowWindowAsModal()
+ {
+-	if( !mWindow ) {
++	if( !mWindow && !( Application && Application->MainWindowForm() && Application->MainWindowForm()->NativeWindowHandle() ) ) {
+ 		// ウィンドウ自体が作れていない (複数ウィンドウ非対応環境など)
++		// Wolfrium: sin ventana propia se dibuja en la principal (ver Huesped); solo falla si tampoco hay principal
+ 		TVPThrowExceptionMessage(TVPModalWindowIsNotSupported);
+ 	}
+ 	if( GetVisible() || in_mode_ ) {
+@@ -859,8 +1053,9 @@ SDL3WindowForm::ShowWindowAsModal()
+ 	// 親ウィンドウ (メインウィンドウ) を得て OS レベルのモーダル化を試みる
+ 	SDL_Window *parent = nullptr;
+ 	if( TTVPWindowForm *mainform = Application->MainWindowForm() ) {
+-		if( mainform != this ) parent = (SDL_Window*)mainform->NativeWindowHandle();
++		if( mainform != this && mWindow ) parent = (SDL_Window*)mainform->NativeWindowHandle();
+ 	}
++	mHuespedPulsado = false;
+ 	// SDL は「閉じる要求が来たウィンドウが最後のトップレベル可視ウィンドウなら
+ 	// SDL_EVENT_QUIT を投げる」(SDL_windowevents.c)。 親付き (= 子) ウィンドウは
+ 	// この数に入らないため、 モーダルの × を押すと「本体 1 枚しか残っていない」と
+@@ -884,10 +1079,14 @@ SDL3WindowForm::ShowWindowAsModal()
+ 	in_mode_ = true;
+ 	modal_result_ = TVP_MODAL_NONE;
+ 	PushModalWindowForm(this);
++	// Wolfrium: ShowModal ha borrado los eventos pendientes, tambien el de soltar el boton que abrio esta ventana. Sin
++	// esto, la ventana de debajo se queda con esa capa y pierde el siguiente toque.
++	for( TTVPWindowForm *v : Application->Ventanas() ) if( v != this ) v->SueltaCaptura();
+ 
+ 	try {
+ 		SetVisible(true);
+-		SDL_RaiseWindow(mWindow);
++		if( mWindow ) SDL_RaiseWindow(mWindow);
++		else PideTeclado(); // Wolfrium: desde ahora las teclas son de esta
+ 
+ 		while( modal_result_ == TVP_MODAL_NONE ) {
+ 			SDL_PumpEvents();
+@@ -925,6 +1124,7 @@ SDL3WindowForm::ShowWindowAsModal()
+ 	} catch(...) {
+ 		PopModalWindowForm(this);
+ 		in_mode_ = false;
++		if( !mWindow ) PideTeclado();
+ 		if( os_modal ) SDL_SetWindowModal(mWindow, false);
+ 		if( parent ) SDL_SetWindowParent(mWindow, nullptr);
+ 		SetVisible(false);
+@@ -935,6 +1135,7 @@ SDL3WindowForm::ShowWindowAsModal()
+ 
+ 	PopModalWindowForm(this);
+ 	in_mode_ = false;
++	if( !mWindow ) PideTeclado();
+ 	if( os_modal ) SDL_SetWindowModal(mWindow, false);
+ 	if( parent ) SDL_SetWindowParent(mWindow, nullptr);
+ 	SetVisible(false);
+@@ -1464,10 +1665,36 @@ SDL3WindowForm::AppEvent(const SDL_Event& event)
+ 	if (sTouchTimerEvent && event.type == sTouchTimerEvent) {
+ 		// マウスダウン保留の期限。 2 本目が来なかったので通常の押下として確定
+ 		// (長押しも通常どおり onMouseDown が先に届く)
+-		TouchMouseFlushPending();
++		// Wolfrium: en vez de eso, el dedo quieto pasa a ser Ctrl mantenido
++		if (!mWindow || SDL_GetTicksNS() + SDL_MS_TO_NS(5) < sProximo) return true;
++		if (mTouchMouse.active && mTouchMouse.pending) {
++			mTouchMouse.pending = false;
++			WolfToqueCtrl = true;
++			WolfToqueCtrlUsado = false;
++			TeclaCtrl(mWindow, true, false);
++			EsperaToque(mWindow, kRepetirMs);
++		} else if (WolfToqueCtrl) {
++			TeclaCtrl(mWindow, true, true);
++			EsperaToque(mWindow, kRepetirMs);
++		}
+ 		return true;
+ 	}
+ #endif
++	if (sTextoEvent && event.type == sTextoEvent) {
++		// Wolfrium: cada caracter como WM_KEYDOWN + WM_CHAR en Windows
++		const Uint16 *t = (const Uint16 *)event.user.data1;
++		TTVPWindowForm *f = GetModalWindowForm();
++		if (!f) f = this;
++		TVPLOG_INFO("[texto] {} teclas", (int)event.user.code);
++		for (int i = 0; i < event.user.code; i++) {
++			const int vk = t[i] == '\b' ? VK_BACK : t[i] == '\r' ? VK_RETURN : 0;
++			if (vk) f->SendMessage(AM_KEY_DOWN, vk, 0);
++			f->OnKeyPress(t[i], 0, false, false);
++			if (vk) f->SendMessage(AM_KEY_UP, vk, 0);
++		}
++		SDL_free(event.user.data1);
++		return true;
++	}
+ 	switch (event.type) {
+ 		case SDL_EVENT_KEYBOARD_ADDED:
+ 		case SDL_EVENT_KEYBOARD_REMOVED: {
+@@ -1488,21 +1715,22 @@ SDL3WindowForm::AppEvent(const SDL_Event& event)
+ 			             (unsigned)event.key.key, (int)event.key.scancode,
+ 			             (unsigned)event.key.raw, (unsigned)event.key.mod,
+ 			             (int)event.key.repeat, key);
++			SDL3WindowForm *f = ConTeclas(); // Wolfrium: la modal dibujada dentro de esta, si la hay
+ 			int shift = 0;
+ 			if (event.key.mod & SDL_KMOD_SHIFT) {
+-				SendMessage(message, VK_SHIFT, 0);
++				f->SendMessage(message, VK_SHIFT, 0);
+ 				shift |= TVP_SS_SHIFT;
+ 			}
+ 			if (event.key.mod & SDL_KMOD_CTRL) {
+-				SendMessage(message, VK_CONTROL, 0);
++				f->SendMessage(message, VK_CONTROL, 0);
+ 				shift |= TVP_SS_CTRL;
+ 			}
+ 			if (event.key.mod & SDL_KMOD_ALT) {
+-				SendMessage(message, VK_MENU, 0);
++				f->SendMessage(message, VK_MENU, 0);
+ 				shift |= TVP_SS_ALT;
+ 			}
+ 			if (event.key.repeat) shift |= TVP_SS_REPEAT;
+-			SendMessage(message, key, shift);
++			f->SendMessage(message, key, shift);
+ 			break;
+ 		}
+ 		case SDL_EVENT_TEXT_INPUT: {
+@@ -1519,7 +1747,7 @@ SDL3WindowForm::AppEvent(const SDL_Event& event)
+ 					tjs_char* buf = new tjs_char[n + 1];
+ 					TVPUtf8ToWideCharString(u8, buf);
+ 					buf[n] = 0;
+-					OnTextInput(ttstr(buf));
++					ConTeclas()->OnTextInput(ttstr(buf));
+ 					delete[] buf;
+ 				}
+ 			}
+@@ -1584,7 +1812,7 @@ SDL3WindowForm::AppEvent(const SDL_Event& event)
+ 		case SDL_EVENT_FINGER_MOTION: {
+ 			TouchMouseFinger(event);
+ 			if (event.type == SDL_EVENT_FINGER_CANCELED) break;
+-			if (mEnableTouch) {
++			if (mEnableTouch && !Huesped()) {
+ 				int type = (event.type == SDL_EVENT_FINGER_UP) ? AM_TOUCH_UP :
+ 						(event.type == SDL_EVENT_FINGER_DOWN) ? AM_TOUCH_DOWN : AM_TOUCH_MOVE;
+ 				float x = event.tfinger.x * mSurfaceWidth; // Convert to pixels
+diff --git a/sdl3/environ/key.cpp b/sdl3/environ/key.cpp
+index e5b809f..c1b6676 100644
+--- a/sdl3/environ/key.cpp
++++ b/sdl3/environ/key.cpp
+@@ -294,8 +294,15 @@ static void InitKey()
+ 
+ #include "LogIntf.h"
+ 
++// Wolfrium: dedo mantenido = Ctrl (form.cpp). Si el juego lo consulta, es que lo usa.
++bool WolfToqueCtrl = false, WolfToqueCtrlUsado = false;
++
+ bool SDL3Application::GetAsyncKeyState(tjs_uint keycode, bool getcurrent)
+ {
++    if (WolfToqueCtrl && (keycode == VK_CONTROL || keycode == VK_LCONTROL)) {
++        WolfToqueCtrlUsado = true;
++        return true;
++    }
+     // 特殊キーの処理
+     SDL_Keymod mod = SDL_GetModState();
+     Uint32 mouse = SDL_GetMouseState(nullptr, nullptr);
+diff --git a/sdl3/environ/main.cpp b/sdl3/environ/main.cpp
+index 51c09ff..167ed52 100644
+--- a/sdl3/environ/main.cpp
++++ b/sdl3/environ/main.cpp
+@@ -4,6 +4,7 @@
+ #include "LogIntf.h"
+ #include "SysInitIntf.h"
+ #include "SystemIntf.h"
++#include "ScriptMgnIntf.h"
+ #include "LicenseIntf.h"     // TVPCheckPrintLicense (-license)
+ #include "SysInitImpl.h"     // TVPCheckPrintDataPath (-printdatapath)
+ #include "../base/PocketScreenWindow.h"   // ゲーム中に開く本体の画面
+@@ -233,10 +234,19 @@ static void TVPRegisterAtExitFromOtherThread()
+ }
+ #endif
+ 
++// Wolfrium: aqui el sistema cierra la app sin pasar por la ventana del juego, que es donde los juegos guardan su galeria, el
++// texto leido y los ajustes. Se lo pide arranque.tjs; si el juego falla al hacerlo, se cierra igual.
++static void WolfAvisa(const tjs_char *que)
++{
++	if (!TVPGetScriptEngine()) return;
++	try { TVPExecuteExpression(ttstr(TJS_W("typeof global.WolfKiri != 'undefined' && WolfKiri.")) + que + TJS_W("()"), (tTJSVariant *)nullptr); } catch (...) { }
++}
++
+ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
+ {
+     switch (event->type) {
+     case SDL_EVENT_QUIT:
++        WolfAvisa(TJS_W("cierra"));
+         return SDL_APP_SUCCESS; // アプリを正常終了
+     
+     case SDL_EVENT_WILL_ENTER_BACKGROUND:
+@@ -245,6 +255,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
+             SDL3Application *app = static_cast<SDL3Application *>(appstate);
+             if (app) {
+                 SDL_Log("App will enter background");
++                WolfAvisa(TJS_W("guarda"));
+                 app->SetInBackground(true);
+             }
+         }
+diff --git a/sdl3/environ/stdapp.cpp b/sdl3/environ/stdapp.cpp
+index 1086da0..6ac3d5d 100644
+--- a/sdl3/environ/stdapp.cpp
++++ b/sdl3/environ/stdapp.cpp
+@@ -224,6 +224,11 @@ bool MySDL3Application::InitPath()
+ 			selfExe = ResolveExePath(appPathW);
+ 		}
+ #endif
++		// Wolfrium: el .exe del juego (-exejuego), que puede llevar los datos pegados al final
++		for(const tjs_string &arg : _args) if(arg.rfind(TJS_W("-exejuego="), 0) == 0) {
++			TVPUtf8ToUtf16(selfExe, appPath);
++			selfExe += arg.substr(10);
++		}
+ 		if (IsExistent((appPath + "data.xp3").c_str())) {
+ 			projectPath = appPath + "data.xp3>";
+ 			TVPLOG_INFO("data.xp3 found, using as project path");
+diff --git a/sources.cmake b/sources.cmake
+index 411b965..af05746 100644
+--- a/sources.cmake
++++ b/sources.cmake
+@@ -875,6 +875,9 @@ elseif(KRKRZ_USE_MOVIE)
+ 	# movie.cpp = movie-player (webm) ラッパ。Mpeg1MoviePlayer.cpp = pl_mpeg 内蔵の
+ 	# MPEG-1 (.mpg/.mpeg) プレイヤ (movie.cpp が拡張子で振り分ける)。
+ 	set(KRKRZ_SRC_MOVIE generic/app/movie.cpp generic/app/Mpeg1MoviePlayer.cpp)
++	if(KRKRZ_FFMPEG_DIR)
++		list(APPEND KRKRZ_SRC_MOVIE generic/app/FfmpegMoviePlayer.cpp)
++	endif()
+ else()
+ 	set(KRKRZ_SRC_MOVIE generic/app/movie_null.cpp)
+ endif()

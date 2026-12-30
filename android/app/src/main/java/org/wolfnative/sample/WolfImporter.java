@@ -33,15 +33,26 @@ public final class WolfImporter {
      * imported earlier are converted again before they open (their Data, fonts and saves are kept).
      * 1: Wolfrium 0.3.0. 2: WOLF 2 text code page 1252 (textCodePage), maps without tiles.
      */
-    public static final int CONVERTER_VERSION = 4;
+    public static final int CONVERTER_VERSION = 5; // player-aware ANSI maps in WOLF 3
 
     /** Converts an imported game again from its extracted Data (archives were extracted at import). */
     public static JSONObject reconvert(File gameDir) throws Exception {
-        return WolfConverter.convert(new File(gameDir, "Data"), new File(gameDir, "json"), new File(gameDir, "root"));
+        File metadata = new File(gameDir, "wolfrium.json");
+        JSONObject info = metadata.isFile() ? new JSONObject(new String(java.nio.file.Files.readAllBytes(metadata.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8)) : new JSONObject();
+        String source = info.optString("source");
+        File linked = source.isEmpty() ? null : linkedData(new File(source));
+        if (!source.isEmpty() && linkedGone(new File(source))) throw new java.io.FileNotFoundException(source);
+        return WolfConverter.convert(new File(gameDir, "Data"), new File(gameDir, "json"), new File(gameDir, "root"),
+                info.optInt("playerVersion"), linked);
     }
 
     /** Extracts every archive and converts; returns game.json. Archives are deleted once extracted (saves space). */
     public static JSONObject prepare(File gameDir, Progress progress) throws Exception {
+        return prepare(gameDir, progress, 0);
+    }
+
+    public static JSONObject prepare(File gameDir, Progress progress, int player) throws Exception {
         File data = new File(gameDir, "Data");
         data.mkdirs();
         byte[] proKey = proKey(data, gameDir);
@@ -61,9 +72,45 @@ public final class WolfImporter {
         }
         progress.step("convert");
         File json = new File(gameDir, "json");
-        JSONObject config = WolfConverter.convert(data, json, new File(gameDir, "root"));
+        JSONObject config = WolfConverter.convert(data, json, new File(gameDir, "root"),player);
         return config;
     }
+
+    /**
+     * "Original folder" import: the game stays in `source` and is read there. Its archives (Data.wolf, Data/*.wolf) are
+     * extracted into gameDir/Data, which wins over a loose file of the same path as in {@link #prepare}; the converter
+     * lists both folders. MainActivity reads a Data file from gameDir first and then from the original Data folder.
+     */
+    public static JSONObject prepareLinked(File gameDir, File source, Progress progress, int player) throws Exception {
+        File data = new File(gameDir, "Data");
+        data.mkdirs();
+        File sourceData = linkedData(source);
+        byte[] proKey = proKey(sourceData != null ? sourceData : source, source);
+        if (proKey == null) proKey = proKey(data, gameDir);
+        File single = null;
+        File[] top = source.listFiles();
+        if (top != null) for (File f : top) if (f.isFile() && f.getName().equalsIgnoreCase("Data.wolf")) single = f;
+        if (single != null) { progress.step("Data.wolf"); extract(single, data, proKey); }
+        File[] archives = sourceData == null ? null : sourceData.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".wolf"));
+        if (archives != null) for (File a : archives) {
+            if (isProKeyFile(a)) continue;
+            progress.step(a.getName());
+            String base = a.getName().substring(0, a.getName().length() - 5);
+            extract(a, child(data, base), proKey);
+        }
+        progress.step("convert");
+        return WolfConverter.convert(data, new File(gameDir, "json"), new File(gameDir, "root"), player, sourceData);
+    }
+
+    /** The original game's Data folder (any case), or null. */
+    public static File linkedData(File source) {
+        File[] list = source == null ? null : source.listFiles();
+        if (list != null) for (File f : list) if (f.isDirectory() && f.getName().equalsIgnoreCase("Data")) return f;
+        return null;
+    }
+
+    /** The original game is not where it was picked. One that comes as a single Data.wolf has no Data folder: the archive counts. */
+    public static boolean linkedGone(File source) { return linkedData(source) == null && !child(source, "Data.wolf").isFile(); }
 
     /** Streams the archive's files into `target`, merging with existing folders whose names differ only in case. */
     static int extract(File archive, File target) throws IOException { return extract(archive, target, null); }
@@ -114,7 +161,14 @@ public final class WolfImporter {
         return f;
     }
 
-    static File child(File dir, String name) {
+    /** An imported game's title-bar text from its Data/BasicData/Game.dat (WolfConverter.titleSuffix); "" if none. */
+    public static String titleSuffix(File gameDir) {
+        File dat = child(child(child(gameDir, "Data"), "BasicData"), "Game.dat");
+        try { return dat.isFile() ? WolfConverter.titleSuffix(java.nio.file.Files.readAllBytes(dat.toPath())) : ""; }
+        catch (IOException e) { return ""; }
+    }
+
+    public static File child(File dir, String name) {
         File exact = new File(dir, name);
         if (exact.exists()) return exact;
         String[] names = dir.list();

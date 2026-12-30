@@ -31,12 +31,20 @@ final class Interpreter {
         /** Number of common events (Game.exe clamps relative calls to it). */
         default int commonEventCount() { return 0; }
         int commonEventId(String name);
+        default boolean isCurrentMap(int mapId) { return true; }
         JSONArray mapEventPage(int eventId, int page);
         boolean message(Interpreter in, String text);
+        /** No message or choice in the way of a new message. */
+        default boolean dialogFree() { return true; }
+        /** WOLF 3 text codes (WOLF 2 prints them). */
+        default boolean modernText() { return true; }
         boolean choices(Interpreter in, String[] options, boolean cancelable, int defaultIndex);
         /** 104: the choice being shown ends (forced-close branch, or the row under the cursor). */
         default void forceCloseChoice() {}
-        void transfer(int target, int x, int y, int map) throws Exception;
+        /** precise: x and y count half tiles (130 options, bit 0); otherwise whole tiles. */
+        void transfer(int target, int x, int y, int map, boolean precise) throws Exception;
+        /** 130's sixth argument (WOLF 3.5 and later): where the moved character looks; same target as transfer. */
+        default void turnMoved(int target, int direction) { }
         void picture(JSONObject c, Memory.Ctx ctx) throws Exception;
         void screenColor(int packed, int duration);
         /** 160/161/162 (ScreenTransition). executeTransition returns the frames to wait (0 = no Wait flag). */
@@ -57,6 +65,7 @@ final class Interpreter {
         void sound(JSONObject c, Memory.Ctx ctx) throws Exception;
         void route(JSONObject c, Memory.Ctx ctx) throws Exception;
         boolean routesPending();
+        default boolean routePending(int target, Memory.Ctx ctx) { return routesPending(); }
         void effect(JSONObject c, Memory.Ctx ctx) throws Exception;
         /** 280 map shake; flags encode power, speed, orientation and stop. */
         void mapShake(int flags, int duration);
@@ -71,7 +80,10 @@ final class Interpreter {
         void chipSettings(int raw, int chip, int options) throws Unsupported;
         void eraseEvent(int eventId);
         default void eraseEvent(int eventId, int fadeFrames) { eraseEvent(eventId); }
+        default void eraseSelf(int eventId, int fadeFrames) { eraseEvent(eventId, fadeFrames); }
         void reserve(int ceId);
+        default void reserveMapEvent(int eventId) {}
+        default void reserveMapEvent(int eventId, int page) { reserveMapEvent(eventId); }
         void returnToTitle();
         void endGame();
         void approximate(int code, String reason);
@@ -90,6 +102,10 @@ final class Interpreter {
         /** Text of a game file; null when it does not exist. */
         String gameFile(String path);
         void exportFile(String path, String content);
+        default String fileBase64(String path) { return null; }
+        /** The same with the encoding of 122 in WOLF 3. */
+        default String gameFile(String path, int encoding) { return gameFile(path); }
+        default void exportFile(String path, String content, int encoding) { exportFile(path, content); }
         /** 251 export: WOLF 2.0x writes every data from the first one and ignores the count (measured, csv_export). */
         default boolean csvExportIgnoresCount() { return false; }
         /** 251 CSV export starts with a UTF-8 byte order mark (3.739, UTF-8 game). */
@@ -142,7 +158,15 @@ final class Interpreter {
         Op(JSONObject c) throws Exception {
             raw=c; code=c.getInt("code"); depth=c.getInt("depth");
             numbers=c.getJSONArray("args"); strings=c.getJSONArray("strings");
+            // 255 writing one cell of an array named without codes: a mini-map runs it half a million times in a frame.
+            String name = code == 255 ? strings.optString(1, "") : "";
+            int flags = code == 255 && numbers.length() >= 5 ? numbers.optInt(3) : 0;
+            plainArray = (flags & 0x1FF0E) == 0x10300 && (flags >> 4 & 15) <= 7 && name.indexOf('\\') < 0 && !name.endsWith("<S>") ? name : null;
+            if (plainArray != null) { x = numbers.getInt(1); y = numbers.getInt(2); operation = flags >> 4 & 15; through = (flags & 1) != 0; value = numbers.getInt(4); }
         }
+        final String plainArray;
+        int x, y, operation, value;
+        boolean through;
     }
     // Values point only to individual commands, never to their owning JSONArray.
     private static final ThreadLocal<java.util.WeakHashMap<JSONArray,Op[]>> decoded =
@@ -196,18 +220,23 @@ final class Interpreter {
     static final int MAX_CALL_DEPTH = 300;
     /** Game.exe runs a call only while the caller's nesting level is below 501 (0x1f5). */
     static final int CALL_LEVELS = 501;
-    static final int CHOICE_CANCEL = -3, NO_MATCH = -1;
+    static final int CHOICE_CANCEL = -3, NO_MATCH = -1, BRANCH_SPENT = Integer.MIN_VALUE + 1;
 
     final Host host;
     final String name;
     final boolean background;
     final ArrayDeque<Frame> stack = new ArrayDeque<>();
     int waitFrames;
+    /** The event ended with 173: the next autorun starts in the next frame, not in this one. */
+    boolean turnSpent;
     boolean blocked, waitRoutes;
+    int waitRouteTarget = Integer.MIN_VALUE;
+    Memory.Ctx waitRouteCtx;
     private int choiceDepth;
     private Frame choiceFrame;
     /** Slot (0-9) of each option shown: empty options are not shown (see case 102). */
-    private int[] choiceSlots = new int[0];
+    int[] choiceSlots = new int[0];
+    private int choiceCancel = CHOICE_CANCEL;
 
     Interpreter(Host host, String name, boolean background, JSONArray commands, Memory.Ctx ctx) {
         this.host = host; this.name = name; this.background = background;
@@ -227,7 +256,7 @@ final class Interpreter {
     }
 
     /** Advances one logic frame of waiting. */
-    void frame() { if (waitFrames > 0) waitFrames--; }
+    void frame() { waitFrames = Math.max(0, waitFrames - FrameStep.step); }
 
     void resume() { blocked = false; }
 
@@ -247,12 +276,12 @@ final class Interpreter {
     }
 
     void choose(int index) {
-        if (choiceFrame != null) choiceFrame.branch(choiceDepth, index < 0 ? CHOICE_CANCEL : (index < choiceSlots.length ? choiceSlots[index] : index) + 2);
+        if (choiceFrame != null) choiceFrame.branch(choiceDepth, index < 0 ? choiceCancel : (index < choiceSlots.length ? choiceSlots[index] : index) + 2);
         choiceFrame = null;
         blocked = false;
     }
 
-    void abort() { stack.clear(); blocked = false; waitFrames = 0; waitRoutes = false; }
+    void abort() { stack.clear(); blocked = false; waitFrames = 0; waitRoutes = false; waitRouteTarget = Integer.MIN_VALUE; waitRouteCtx = null; }
 
     /** Commands whose meaning depends on their block (branches, loops, labels); validated by structure, not alone. */
     static final java.util.Set<Integer> CONTEXT_CODES = new java.util.HashSet<>(java.util.Arrays.asList(0, 99, 103, 170, 171, 172, 176, 179, 212, 213, 401, 402, 420, 421, 498, 499));
@@ -263,7 +292,7 @@ final class Interpreter {
         Frame f = new Frame(new JSONArray().put(c), ctx, name);
         stack.push(f);
         f.pc = 1;
-        try { checked(f, c); } finally { stack.clear(); blocked = false; waitFrames = 0; waitRoutes = false; flushPartialSave(); }
+        try { checked(f, c); } finally { stack.clear(); blocked = false; waitFrames = 0; waitRoutes = false; waitRouteTarget = Integer.MIN_VALUE; waitRouteCtx = null; flushPartialSave(); }
     }
 
     /** Runs commands until a wait, a block, the budget or the end. */
@@ -273,13 +302,16 @@ final class Interpreter {
         finally { flushPartialSave(); }
     }
 
+    /** Commands of this turn so far, for Sys108. */
+    int ran;
     private int runCommands(int budget) throws Exception {
-        int ran = 0;
+        ran = 0;
         while (!stack.isEmpty() && ran < budget) {
             if (blocked || waitFrames > 0) return ran;
             if (waitRoutes) { if (host.routesPending()) return ran; waitRoutes = false; }
+            if (waitRouteTarget != Integer.MIN_VALUE) { if (host.routePending(waitRouteTarget, waitRouteCtx)) return ran; waitRouteTarget = Integer.MIN_VALUE; waitRouteCtx = null; }
             Frame f = stack.peek();
-            if (f.pc >= f.cmds.length()) { pop(); continue; }
+            if (f.pc >= f.cmds.length()) { pop(); if (!stack.isEmpty()) ran++; continue; } // going back to the caller counts as one
             ran++;
             checked(f, f.cmds.getJSONObject(f.pc++));
         }
@@ -312,6 +344,48 @@ final class Interpreter {
         }
     }
 
+    /** The choice being shown came with a message that stays on screen (101 directly followed by 102). */
+    boolean choiceJoined;
+
+    private void showChoice(Frame f, Op instruction, boolean joined) throws Exception {
+        Memory m = host.memory();
+        int depth = instruction.depth;
+        JSONArray a = instruction.numbers, s = instruction.strings;
+        // Empty options are not shown, and the others keep their slot: My Cool Maid's 10-slot question menu
+        // (5 questions, 4 empty slots, "I have nothing to ask." in slot 10) shows 6 rows in the PC player
+        // (2.22), and choosing the last row runs case 10.
+        // The emptiness test is on the EXPANDED text: 2.22 FUN_00450200 expands every option (FUN_004cc4c0)
+        // before handing it to the window, so Chamber CE219's third option "\cself[5]" (empty outside the
+        // shop) leaves no blank row under "Pass".
+        int count = Math.min(a.getInt(0) & 15, s.length()), shown = 0;
+        int[] slots = new int[count];
+        String[] expanded = new String[count];
+        for (int i = 0; i < count; i++) {
+            expanded[i] = m.expand(s.getString(i), f.ctx);
+            if (!WolfText.hidden(expanded[i], host.modernText())) slots[shown++] = i;
+        }
+        String[] options = new String[shown];
+        for (int i = 0; i < shown; i++) options[i] = expanded[slots[i]];
+        // SysS 40-49 ([読]選択肢N の内容) hold each option of the choice on screen, expanded, and "" for the
+        // slots it does not use: measured in 2.0x, 2.20, 2.22 and 3.739.
+        for (int i = 0; i < 10; i++) m.strings.put(9900040L + i, i < count ? expanded[i] : "");
+        // The first cursor is taken once, held within the options and moved on to the next one with a row.
+        int preset = Math.max(0, Math.min(count - 1, m.get(9000007, f.ctx))), cursor = 0;
+        for (int i = shown - 1; i >= 0; i--) if (slots[i] >= preset) cursor = i;
+        choiceKeys = a.getInt(0) & 0x700;
+        choiceJoined = joined;
+        // What Cancel does (bits 4-7): 0 its own branch (421), 1 nothing, 2 and more the case with that number, also when
+        // its option is hidden or missing. Same in 2.29 and 3.69.
+        int cancel = a.getInt(0) >> 4 & 15;
+        // Every option empty: no window, the event goes on in the same frame with the case of Cancel.
+        if (shown == 0 && !joined) { f.branch(depth, cancel == 0 ? CHOICE_CANCEL : cancel); return; }
+        if (!host.choices(this, options, cancel != 1, cursor)) { f.pc--; waitFrames = 1; return; }
+        m.set(9000007, 0, f.ctx);
+        choiceCancel = cancel == 0 ? CHOICE_CANCEL : cancel; // 1 matches no case: a choice whose options are all empty
+        choiceSlots = java.util.Arrays.copyOf(slots, shown);
+        choiceFrame = f; choiceDepth = depth; blocked = true;
+    }
+
     private void execute(Frame f, Op instruction) throws Exception {
         Memory m = host.memory();
         JSONObject c=instruction.raw;
@@ -322,32 +396,34 @@ final class Interpreter {
             case 0: case 99: case 103: case 212: break;
             case 106: host.debugText(m.expand(s.optString(0, ""), f.ctx)); break;
             case 107: break;
+            // Another window is open (a message, a choice, or Wolfrium's own menu): the event stays on this command
+            // and gives up the frame. Retrying in the same frame ran it up to the 500000-command budget, expanding
+            // the text each time (34 s frames, ANR when the settings sheet was opened over The Lust of Delta).
             case 101:
-                if (!host.message(this, m.expand(s.optString(0, ""), f.ctx))) { f.pc--; return; }
-                blocked = true; break;
-            case 102: {
-                // Empty options are not shown, and the others keep their slot: My Cool Maid's 10-slot question menu
-                // (5 questions, 4 empty slots, "I have nothing to ask." in slot 10) shows 6 rows in the PC player
-                // (2.22), and choosing the last row runs case 10.
-                // The emptiness test is on the EXPANDED text: 2.22 FUN_00450200 expands every option (FUN_004cc4c0)
-                // before handing it to the window, so Chamber CE219's third option "\cself[5]" (empty outside the
-                // shop) leaves no blank row under "Pass".
-                int count = Math.min(a.getInt(0) & 15, s.length()), shown = 0;
-                int[] slots = new int[count];
-                String[] expanded = new String[count];
-                for (int i = 0; i < count; i++) {
-                    expanded[i] = m.expand(s.getString(i), f.ctx);
-                    if (!expanded[i].isEmpty()) slots[shown++] = i;
+                // "@N" on the first line, as written, is the face (Sys0) and the whole line goes; without a line break nothing is
+                // left and Sys0 stays. SysS26 and 27 go around the text and their codes count too.
+                String said = s.optString(0, "");
+                if (said.startsWith("@")) {
+                    int end = said.indexOf('\n');
+                    if (end < 0) said = "";
+                    else {
+                        String face = said.substring(1, end).trim();
+                        if (face.length() <= 9) said = "\0" + Memory.atoi(face) + "\n" + said.substring(end + 1);
+                        else said = said.substring(end + 1);
+                    }
                 }
-                String[] options = new String[shown];
-                for (int i = 0; i < shown; i++) options[i] = expanded[slots[i]];
-                int preset = m.get(9000007, f.ctx), cursor = -1;
-                for (int i = 0; i < shown; i++) if (slots[i] == preset) cursor = i;
-                choiceKeys = a.getInt(0) & 0x700;
-                if (!host.choices(this, options, hasCase(f, depth, 421), cursor)) { f.pc--; return; }
-                choiceSlots = java.util.Arrays.copyOf(slots, shown);
-                choiceFrame = f; choiceDepth = depth; blocked = true; break;
-            }
+                if (!host.dialogFree()) { f.pc--; waitFrames = 1; return; }
+                if (said.startsWith("\0")) { int end = said.indexOf('\n'); m.set(9000000, Integer.parseInt(said.substring(1, end)), f.ctx); said = said.substring(end + 1); }
+                if (!host.message(this, m.expand(m.getS(9900026, f.ctx) + said + m.getS(9900027, f.ctx), f.ctx))) { f.pc--; waitFrames = 1; return; }
+                blocked = true;
+                // The very next command is Show Choice: both share the screen, the choice comes up when the text is
+                // complete and closing it closes the message too (2.22 FUN_00452710; "joined").
+                if (f.pc < f.cmds.length() && f.cmds.getJSONObject(f.pc).optInt("code") == 102) {
+                    JSONObject next = f.cmds.getJSONObject(f.pc++);
+                    showChoice(f, f.decode(f.pc - 1, next), true);
+                }
+                break;
+            case 102: showChoice(f, instruction, false); break;
             case 111: {
                 int count = a.getInt(0) & 15, chosen = NO_MATCH;
                 for (int i = 0; i < count; i++) {
@@ -362,7 +438,10 @@ final class Interpreter {
             case 112: f.branch(depth, stringCondition(f, a, s)); break;
             case 401: case 402: case 420: case 421: {
                 int target = code <= 402 ? a.getInt(0) : code == 420 ? NO_MATCH : CHOICE_CANCEL;
+                // Once a body is entered the branch is spent: a later marker reached by falling out of a body (after a
+                // label jump from another branch) skips to 499, as on 2.20 and 2.22.
                 if (f.branch(depth) != target) skipChildren(f, depth);
+                else f.branch(depth, BRANCH_SPENT);
                 break;
             }
             case 499: f.branch(depth, Integer.MIN_VALUE); break;
@@ -371,9 +450,13 @@ final class Interpreter {
             case 123: {
                 int flags = a.optInt(1, 0), value = host.key(flags, a.optInt(2, 0));
                 // Wait For Input (bit 7 of the options byte): the command repeats every frame until a key fires.
-                if (value == 0 && (flags & 0x80) != 0 && ((flags & 0xF00) != 0x300 || flags >>> 16 == 1)) { f.pc--; waitFrames = 1; return; }
+                // The mouse waits too (2.22 FUN_00458470).
+                if (value == 0 && (flags & 0x80) != 0) { f.pc--; waitFrames = 1; return; }
                 if (TRACE != null && value != 0) TRACE.accept("KEY 0x" + Integer.toHexString(flags) + " -> " + value + " @ " + f.origin + ":" + (f.pc - 1));
                 m.set(a.getInt(0), value, f.ctx);
+                // Reading a waited key takes the event's whole turn: it goes on in the next frame, even when the key was
+                // already down (2.22 FUN_0044ef40, flag +0xe;, 2.0x to 3.739).
+                if ((flags & 0x80) != 0) waitFrames = 1;
                 break;
             }
             case 104: host.forceCloseChoice(); break;
@@ -399,13 +482,15 @@ final class Interpreter {
                     int delay = host.transferTransition(a.optInt(4, 0));
                     if (delay < 0) { f.pc--; waitFrames = 1; return; }
                     waitFrames = delay;
-                    host.transfer(-1, ((Number) x).intValue(), ((Number) y).intValue(), ((Number) map).intValue());
+                    host.transfer(-1, ((Number) x).intValue(), ((Number) y).intValue(), ((Number) map).intValue(), false); // whole tiles whatever bit 0 says (2.22 FUN_0045a780)
                     break;
                 }
                 // GamePro 3.717: a literal target is -1 hero, -2 this event, -3 and
                 // below follower 1, 2...; a target read from a variable is -1 this event, -2 hero, -3 follower 1 (as 124).
                 // A missing event or follower is ignored. Internal form for host.transfer: -1 hero, >= 0 event, <= -3 follower.
-                if (target >= 1000000) {
+                // The hero reached through a variable stays on the current map, whatever a[3] says (hero130: 2.27, 2.2961, 3.691).
+                boolean indirect = target >= 1000000;
+                if (indirect) {
                     target = m.get(target, f.ctx);
                     if (target == -1) target = f.ctx.eventId >= 0 ? f.ctx.eventId : -2; else if (target == -2) target = -1;
                 } else if (target == -2) target = f.ctx.eventId >= 0 ? f.ctx.eventId : -2;
@@ -415,7 +500,10 @@ final class Interpreter {
                     if (delay < 0) { f.pc--; waitFrames = 1; return; }
                     waitFrames = delay;
                 }
-                host.transfer(target, m.get(a.getInt(1), f.ctx), m.get(a.getInt(2), f.ctx), m.get(a.getInt(3), f.ctx));
+                // GamePro 3.717: 1 to 9 but 5 turns it at once, fixed direction or not; anything else keeps it.
+                int turn = a.length() > 5 ? m.get(a.getInt(5), f.ctx) : 0;
+                if (turn >= 1 && turn <= 9 && turn != 5) host.turnMoved(target, turn);
+                host.transfer(target, m.get(a.getInt(1), f.ctx), m.get(a.getInt(2), f.ctx), indirect ? -1 : m.get(a.getInt(3), f.ctx), (a.optInt(4, 0) & 1) != 0);
                 break;
             }
             case 140: host.sound(c, f.ctx); break;
@@ -455,14 +543,21 @@ final class Interpreter {
             case 173: {
                 // Erase Event (manual: "Erases the specified event"; wolfrpg-map-parser erase_event: [event, fade frames]).
                 // -2 = this event (map events erase themselves with it: 135 times in Twelve Races, 103 in Claire), which
-                // also ends it here as before. Any other value names a map event (common events tidy the map with it:
+                // ends the current frame but resumes its caller. Other values name a map event:
                 // Yukino CE53 lines 229-231 erase events 2-4 at the start of the day) and the running event goes on.
                 // It used to end the caller too, so Yukino's new day stopped on a black screen before its first line.
                 int target = a.optInt(0, -2), fade = a.optInt(1, 0);
                 // A map event (>= 0) fades: opacity = base * left / frames, erased when nothing is left (2.22 FUN_0045d2f0,
                 // FUN_004a58e0, per frame FUN_004474a0).
-                if (target == -2) { host.eraseEvent(f.ctx.eventId); stack.clear(); }
-                else host.eraseEvent(m.get(target, f.ctx), Math.max(0, m.get(fade, f.ctx)));
+                // An event that changed map is no longer on it: it only ends (2.22 FUN_0045d2f0 compares the maps).
+                if (target < 0) { // every negative number written there is this event (2.22 FUN_0045d2f0, 3.69 FUN_009f94e0)
+                    if (host.isCurrentMap(f.ctx.mapId)) host.eraseSelf(f.ctx.eventId, Math.max(0, m.get(fade, f.ctx)));
+                    pop();
+                    if (stack.isEmpty()) turnSpent = true;
+                    else waitFrames = 1;
+                }
+                // Any 173 takes the rest of the event's turn ("173", 2.0x/2.27/3.69).
+                else { host.eraseEvent(m.get(target, f.ctx), Math.max(0, m.get(fade, f.ctx))); waitFrames = Math.max(waitFrames, 1); }
                 break;
             }
             case 174: stack.clear(); host.returnToTitle(); break;
@@ -472,7 +567,11 @@ final class Interpreter {
             case 201:
                 host.route(c, f.ctx);
                 JSONArray routeHeader = c.optJSONArray("routeHeader");
-                if (routeHeader != null && (routeHeader.optInt(5) & 4) != 0) waitRoutes = true;
+                if (routeHeader != null && (routeHeader.optInt(5) & 4) != 0) {
+                    // Wait only for the character moved by this 201, not every actor (2.22/3.69; rw4).
+                    waitRouteTarget = c.getJSONArray("args").getInt(0);
+                    waitRouteCtx = f.ctx;
+                }
                 break;
             case 202: waitRoutes = true; break;
             case 210: case 211: call(f, code, a, s, 1); break;
@@ -488,7 +587,18 @@ final class Interpreter {
             case 250: database(f, a, s); break;
             case 251: csv(f, a, s); break;
             case 252: dataRows(f, a, s); break;
-            case 255: xyArray(f, a, s); break;
+            case 255:
+                if (instruction.plainArray != null) {
+                    int x = m.get(instruction.x, f.ctx), y = m.get(instruction.y, f.ctx);
+                    if (x >= 0 && x < 10000 && y >= 0 && y < 10000) {
+                        Memory.XyArray xy = m.xyNamed.get(instruction.plainArray);
+                        int v = m.get(instruction.through ? m.get(instruction.value, f.ctx) : instruction.value, f.ctx);
+                        if (xy == null) m.xyNamed.put(instruction.plainArray, xy = new Memory.XyArray());
+                        xy.set(x, y, applyOp(instruction.operation, xy.get(x, y), v));
+                        break;
+                    }
+                }
+                xyArray(f, a, s); break;
             case 257: xyRows(f, a, s); break;
             case 177: case 178: host.stillScene(code == 177); break;
             case 1000: proCommand(f, a, s); break;
@@ -498,9 +608,13 @@ final class Interpreter {
             case 124: variableEx(f, a); break;
             case 220: {
                 java.io.File file = host.saveFile(saveName(a.getInt(1), f.ctx));
-                int mode = a.getInt(0);
-                if (mode == 0) host.saveGame(file);
-                else if (mode == 1) { if (file.exists()) { stack.clear(); host.loadGame(file); } }
+                int mode = a.getInt(0), slot = m.get(a.getInt(1), f.ctx);
+                // Sys25 is the number of the current save. It changes once the file is written (the file keeps the
+                // former number) or read: 2.22 FUN_004a5ca0/FUN_004ab7b0; saving measured in five players.
+                if (mode == 0) { host.saveGame(file); m.set(9000025, slot, f.ctx); }
+                else if (mode == 1 && background && f.ctx.ceId < 0 && stack.size() == 1 && m.get(9000115, f.ctx) >= 300)
+                    host.approximate(220, "Una página paralela de mapa no puede cargar partida en WOLF 3"); // 3.69 stops there (loadmap)
+                else if (mode == 1) { if (file.exists()) { stack.clear(); host.loadGame(file); m.set(9000025, slot, f.ctx); } }
                 else throw new Unsupported(code, "Variante de guardado " + mode);
                 break;
             }
@@ -531,13 +645,13 @@ final class Interpreter {
                 // failed one (Sys48 -1, the string variable unchanged).
                 int to = a.optInt(1);
                 if (to == -1 || to == -4) host.openAddress(m.expand(s == null ? "" : s.optString(0, ""), f.ctx));
-                else { host.approximate(code, "Descarga sin red: termina como fallida"); m.set(9000048, -1, f.ctx); }
+                else { host.approximate(code, "Descarga sin red: termina como fallida"); m.numbers.put(9000048L, -1); }
                 break;
             }
             case 280: host.mapShake(a.getInt(0), m.get(a.optInt(1), f.ctx)); break;
             case 281: waitFrames = Math.max(waitFrames, host.scroll(a.getInt(0), m.get(a.optInt(1), f.ctx), m.get(a.optInt(2), f.ctx))); break;
             case 290: host.effect(c, f.ctx); break;
-            default: throw new Unsupported(code, "Comando pendiente");
+            default: host.approximate(code, "Comando desconocido omitido"); break;
         }
     }
 
@@ -546,17 +660,6 @@ final class Interpreter {
         if (branch.afterChildren != 0) { f.pc=branch.afterChildren; return; }
         while (f.pc < f.cmds.length() && f.cmds.getJSONObject(f.pc).getInt("depth") > depth) f.pc++;
         branch.afterChildren=f.pc;
-    }
-
-    /** True when the branch block starting at pc contains a case command with this code at the same depth. */
-    private static boolean hasCase(Frame f, int depth, int caseCode) throws Exception {
-        for (int i = f.pc; i < f.cmds.length(); i++) {
-            JSONObject c = f.cmds.getJSONObject(i);
-            int d = c.getInt("depth"), code = c.getInt("code");
-            if (d < depth || d == depth && code == 499) return false;
-            if (d == depth && code == caseCode) return true;
-        }
-        return false;
     }
 
     private static int loopEnd(Frame f, int depth) throws Exception {
@@ -576,7 +679,9 @@ final class Interpreter {
                 return;
             }
         }
-        throw new Unsupported(213, "Etiqueta no encontrada: " + label);
+        // A missing label is ignored: execution continues on the next line (2.0x/2.20/2.22/3.27/3.69,
+        //; the default system's CE159 jumps to a missing label).
+        if (TRACE != null) TRACE.accept("LABEL missing " + label + " (ignored)");
     }
 
     /** A label may skip a loop opener or change loops without changing indentation.
@@ -617,7 +722,8 @@ final class Interpreter {
             int raw = a.getInt(1 + i), opByte = raw >>> 24, op = (opByte >> 4) & 15;
             if ((opByte & 0x0E) != 0 || op > 6) throw new Unsupported(112, "Operador de cadena 0x" + Integer.toHexString(opByte));
             String lhs = m.getS(raw & 0xFFFFFF, f.ctx);
-            String rhs = (opByte & 1) != 0 ? m.getS(a.getInt(value++), f.ctx) : m.expand(s.optString(i, ""), f.ctx);
+            // The codes of a text kept in a variable count too (2.22 FUN_00453370; strvar).
+            String rhs = m.expand((opByte & 1) != 0 ? m.getS(a.getInt(value++), f.ctx) : s.optString(i, ""), f.ctx);
             boolean ok;
             switch (op) {
                 case 0: ok = lhs.equals(rhs); break;
@@ -652,8 +758,16 @@ final class Interpreter {
         Memory.Ctx c = f.ctx;
         int x = a.getInt(0), y = a.getInt(1), z = a.getInt(2), flags = a.getInt(3);
         int assign = (flags >> 8) & 15, calc = (flags >> 12) & 15;
-        if ((flags & ~0x1FF7F) != 0 || assign > 11 || calc > 9 && !(assign >= 9 && calc == 15))
+        if ((flags & ~0x1FF7F) != 0 || assign > 12 || calc > 9 && !(assign >= 9 && calc == 15) && !m.isString(x, c))
             throw new Unsupported(121, "Operación de variable no implementada: 0x" + Integer.toHexString(flags));
+        // Database destination with its own type/data/field arguments: [1100000000, Y, Z, flags, type, data, field], each
+        // index a literal or variable (Game.exe 2.20: assign, min/max clamp, +=, variable data and field
+        // all land on CDB[type][data][field]; CDB[0][0][0] is untouched). YUME-SAME, Ane Kasegi and Milky Quest use it.
+        if (x == 1100000000 && a.length() >= 7 && (flags & 0x10000) == 0) {
+            x = 1100000000 + m.get(a.getInt(4), c) * 1000000 + m.get(a.getInt(5), c) * 100 + m.get(a.getInt(6), c);
+            assignVariable(m, c, (flags & 0x10) == 0 ? x : m.get(x, c), y, z, flags, assign, calc);
+            return;
+        }
         int range = (flags & 0x10000) != 0 ? Math.max(0, a.optInt(4, 0)) : 0;
         // The original signed loop cannot terminate at INT_MAX. Check before any writes.
         if (range == Integer.MAX_VALUE || (long)x + range > Integer.MAX_VALUE)
@@ -674,24 +788,102 @@ final class Interpreter {
             // The random-call region has a read side effect but no writeable
             // destinations. Avoid retaining a separate warning per address.
             if (constantRange && target >= 8000000 && target < 9000000) m.get(target, c);
-            else assignVariable(m, c, target, y, z, flags, assign, calc);
+            else if (range > 0 && m.isString(target, c)) { } // a range skips the strings (35)
+            else if (!assignCompiled(m, c, target, y, z, flags, assign, calc)) assignVariable(m, c, target, y, z, flags, assign, calc);
             if (slot == last) break;
         }
     }
 
     private static final double WOLF_PI = 3.1415926535; // Game222.exe 007d1028
 
+    private static double clamp2e9(double v) { return Math.max(-2000000000, Math.min(2000000000, v)); }
+
+    /**
+     * Real mode of 121 since 3.694: a result less than 1e-9 short of the next integer counts as that integer, so 100000 * (115 / 100)
+     * is 115000. It goes through a 32-bit truncation (CVTTSD2SI: 0x80000000 when it does not fit), so from 2^31 on the sign
+     * flips and the later limit gives the other end: 2e9 + 2e9 = -2e9 (3.738 FUN_00a19250;, 3.717 and 3.739).
+     */
+    static int nearInteger(double v) {
+        int i = v > -2147483649.0 && v < 2147483648.0 ? (int) v : Integer.MIN_VALUE;
+        double rest = v - i;
+        return v >= 0 ? rest > 0.999999999 ? i + 1 : i : rest < -0.999999999 ? i - 1 : i;
+    }
+
+    /** Operand that Game.exe turns into a pointer when it loads the common events: a literal, a normal variable or a numeric self variable. */
+    private static boolean compiledOperand(int a) {
+        return a < 1000000 || a >= 2000000 && a < 3000000 ||
+                (a >= 1600000 && a < 1600100 || a >= 15000000 && a < 16000000) && (a % 100 < 5 || a % 100 > 9);
+    }
+
+    /**
+     * 121 without options inside a common event. Game.exe compiles it on load (2.22 FUN_00436d00: flags low byte 0, no range,
+     * operands as in compiledOperand) and runs another branch of FUN_00453720: 32-bit arithmetic that wraps, without the
+     * +-2000000000 limit, and in WOLF 2 an angle truncated after adding 360 degrees, so straight up is 2699 and not 2700
+     * (seven players 2.0x-3.739). 2.0x keeps the angle in single precision: 2700.
+     */
+    private static boolean assignCompiled(Memory m, Memory.Ctx c, int x, int y, int z, int flags, int assign, int calc) {
+        if (c.ceId < 0 || (flags & 0x100FF) != 0 || calc > 5 && calc != 15 || assign > 9 || !compiledOperand(y) || !compiledOperand(z)) return false;
+        if (x < 1000000 || !compiledOperand(x) && !m.compiledCell(x)) return false;
+        int yv = m.get(y, c), zv = m.get(z, c), rhs;
+        switch (calc) {
+            case 0: rhs = yv + zv; break;
+            case 1: rhs = yv - zv; break;
+            case 2: rhs = yv * zv; break;
+            case 3: rhs = zv == 0 ? yv : yv / zv; break;
+            case 4: rhs = zv == 0 ? 0 : yv % zv; break;
+            case 5: rhs = yv & zv; break;
+            default: rhs = yv;
+        }
+        int cur = m.get(x, c), result;
+        switch (assign) {
+            case 0: result = rhs; break;
+            case 1: result = cur + rhs; break;
+            case 2: result = cur - rhs; break;
+            case 3: result = cur * rhs; break;
+            case 4: result = rhs == 0 ? cur : cur / rhs; break;
+            case 5: result = rhs == 0 ? 0 : cur % rhs; break;
+            case 6: result = Math.max(cur, rhs); break;
+            case 7: result = Math.min(cur, rhs); break;
+            case 8: result = Math.abs(rhs); break;
+            default:
+                double angle = Math.atan2(zv, yv) / WOLF_PI * 1800;
+                if (m.earlyPlayer) angle = (float) angle;
+                result = m.get(9000115, c) < 300 ? (int) (angle + 3600) % 3600 : Math.floorMod((int) angle, 3600);
+        }
+        m.set(x, result, c);
+        return true;
+    }
+
+    /**
+     * 121 with a string destination (string variable, string self variable or string field;, 2.0x-3.739):
+     * += keeps the text, any other assignment replaces it; then Y and, only with the + calculation, Z when it is a string.
+     * WOLF 2 checks Y but never copies its text. A numeric Y stops the player with an error box; false = not handled here.
+     */
+    private static boolean assignString(Memory m, Memory.Ctx c, int target, int y, int z, int flags, int assign, int calc) {
+        int from = (flags & 0x20) != 0 ? m.get(y, c) : y, tail = (flags & 0x40) != 0 ? m.get(z, c) : z;
+        if (from != 0 && ((flags & 4) != 0 || !m.isString(from, c))) return false;
+        String text = assign == 1 ? m.getS(target, c) : "";
+        if (from != 0 && m.get(9000115, c) >= 300) text += m.getS(from, c);
+        if (calc == 0 && tail != 0 && m.isString(tail, c)) text += m.getS(tail, c);
+        m.setS(target, text, c);
+        return true;
+    }
+
     private static void assignVariable(Memory m, Memory.Ctx c, int target, int y, int z, int flags,
                                        int assign, int calc) throws Unsupported {
+        if (m.isString(target, c) && assignString(m, c, target, y, z, flags, assign, calc)) return;
         double yv = (flags & 4) != 0 ? y : m.get((flags & 0x20) != 0 ? m.get(y, c) : y, c);
         double zv = (flags & 8) != 0 ? z : m.get((flags & 0x40) != 0 ? m.get(z, c) : z, c);
         boolean real = (flags & 2) != 0;
         double rhs;
         switch (calc) {
             case 15: rhs = yv; break;
-            case 0: rhs = yv + zv; break;
-            case 1: rhs = yv - zv; break;
-            case 2: rhs = yv * zv; break;
+            // The calculation is clamped to +-2000000000 before the assignment runs: Y+Z, Y-Z and Y*Z in integer mode
+            // (2.22 FUN_00453720 -> FUN_004873b0, 3.69 FUN_009ebdd0), only Y*Z in real mode. So 1e9 -= (1.5e9 + 1.5e9)
+            // is -1e9, not -2e9.
+            case 0: rhs = real ? yv + zv : clamp2e9(yv + zv); break;
+            case 1: rhs = real ? yv - zv : clamp2e9(yv - zv); break;
+            case 2: rhs = clamp2e9(yv * zv); break;
             // y / 0 and y % 0 divide by 1 (Game.exe 2.22 FUN_00453720, 3.69 FUN_009ebdd0: "if (z == 0) z = 1").
             case 3: rhs = zv == 0 ? yv : real ? yv / zv : (double) ((long) yv / (long) zv); break;
             case 4: rhs = zv == 0 ? 0 : (long) yv % (long) zv; break;
@@ -702,31 +894,49 @@ final class Interpreter {
             case 9: rhs = zv < 0 ? (int) yv >> ((int) -zv & 31) : (int) yv << ((int) zv & 31); break;
             case 6: {
                 rhs = m.random.between((int)yv, (int)zv);
+                // Real mode gave 0 until 3.50 (2.0x to 2.27 and 3.248) and since then reads a negative number as unsigned:
+                // -5 is 4294967291 (3.738 FUN_00a19250).
+                if (real) rhs = m.get(9000115, c) < 350 ? 0 : rhs < 0 ? rhs + 4294967296.0 : rhs;
                 break;
             }
             default: throw new Unsupported(121, "Cálculo de variable no implementado: " + calc);
         }
+        boolean single = real && m.earlyPlayer && calc == 3; // 2.0x keeps the quotient and its product in single precision
+        if (single) rhs = (float) rhs;
         double cur = m.get(target, c), result;
+        // Assignment 12 is the square root, since 3.50 (3.69 FUN_009ebdd0 case 0xc). 2.0x/2.20/2.22/3.248 have no case
+        // for it and leave the variable untouched; a negative value gives 0 (3.739).
+        if (assign == 12 && m.get(9000115, c) < 350) return;
         switch (assign) {
             case 0: result = rhs; break;
             case 1: result = cur + rhs; break;
             case 2: result = cur - rhs; break;
-            case 3: result = cur * rhs; break;
+            // Real mode: a product by the whole part of the operand that already saturates stays there (3.738 FUN_00a19250).
+            case 3: result = real && Math.abs(cur * (double) (long) rhs) >= 2e9 ? cur * (double) (long) rhs : cur * rhs; break;
             case 4: result = rhs == 0 ? cur : real ? cur / rhs : (double) ((long) cur / (long) rhs); break;
             // x %= 0 gives 0 while x /= 0 keeps x (measured in WOLF 2.0x/2.20/2.22/3.69).
-            case 5: result = rhs == 0 ? 0 : (long) cur % (long) rhs; break;
-            case 6: result = Math.max(cur, rhs); break;
-            case 7: result = Math.min(cur, rhs); break;
-            case 8: result = Math.abs(rhs); break;
+            case 5: result = (long) rhs == 0 ? 0 : (long) cur % (long) rhs; break;
+            case 6: result = Math.max(cur, (long) rhs); break;
+            case 7: result = Math.min(cur, (long) rhs); break;
+            case 8: result = Math.abs((long) rhs); break;
             // Angle[x10] of the slope given by the X vector (Y) and the Y vector (Z, down positive).
             case 9:
-                result = Math.floorMod((int)(Math.atan2(zv,yv) / WOLF_PI * 1800),3600);
+                double angle = Math.atan2(zv,yv) / WOLF_PI * 1800;
+                // Real mode truncates after adding 360 degrees since 3.7x (3.71 and 3.739; not 3.69).
+                result = real && m.get(9000115, c) >= 370 ? (int) (angle + 3600) % 3600 : Math.floorMod((int) angle, 3600);
                 break;
+            case 12: result = rhs < 0 ? 0 : Math.sqrt(rhs) * 1000; break;
             default:
                 double radians = m.earlyPlayer ? (float)(rhs * WOLF_PI) / 1800f : rhs * WOLF_PI / 1800;
                 result = (assign == 10 ? Math.sin(radians) : Math.cos(radians)) * 1000;
                 if (m.earlyPlayer) result = (float)result;
                 break;
+        }
+        if (single) result = (float) result;
+        if (real && m.get(9000115, c) >= 370 && m.get(9000114, c) >= 369) {
+            // The operators that limit on their own do it before: 3 past the limit, 6, 7 and 8.
+            if (assign == 3 && Math.abs(cur * (double) (long) rhs) >= 2e9 || assign >= 6 && assign <= 8) result = clamp2e9(result);
+            result = nearInteger(result);
         }
         if ((flags & 1) != 0) result = Math.max(-999999, Math.min(999999, result));
         // Results saturate at +-2000000000, computed without int overflow (1.5e9 + 1.5e9 = 2e9, = 2147483647 gives
@@ -778,6 +988,23 @@ final class Interpreter {
         return DB_KINDS[which] + " " + d.typeNames.get(type) + " [" + data + "," + field + "]";
     }
 
+    // 2.22 FUN_00460bb0, 3.69 FUN_009fddb0. A failed lookup is not the numeric -1 count selector.
+    // The PC error panel becomes a warning. Only modern index queries return a value.
+    private void missingDbName(Memory m, Memory.Ctx c, int flags, int target, boolean index, String message) {
+        if (index && (flags & 0x1000) != 0 && m.get(9000114, c) >= 340)
+            m.set(target, applyOp((flags >> 4) & 15, m.get(target, c), -1), c);
+        else host.approximate(250, message);
+    }
+
+    private static final java.util.regex.Pattern FIELD_OFFSET = java.util.regex.Pattern.compile("\\\\d\\[(-?[0-9]+)\\]");
+    private static String fieldLabel(String name, int field) {
+        if (!name.contains("\\d[")) return name;
+        java.util.regex.Matcher match = FIELD_OFFSET.matcher(name);
+        StringBuffer out = new StringBuffer();
+        while (match.find()) match.appendReplacement(out, String.valueOf(field + Memory.atoi(match.group(1))));
+        return match.appendTail(out).toString();
+    }
+
     private void database(Frame f, JSONArray a, JSONArray s) throws Exception {
         Memory m = host.memory();
         Memory.Ctx c = f.ctx;
@@ -796,15 +1023,32 @@ final class Interpreter {
         boolean fieldName = (flags & 0x40000) != 0 || m.isString(fieldArg, c);
         String typeKey = (flags & 0x10000) != 0 ? s.optString(1) : typeName ? m.getS(typeArg, c) : null;
         int type = typeName ? d.typeIndex(typeKey) : m.get(typeArg, c);
+        if (typeName && type < 0) {
+            missingDbName(m, c, flags, valueAddress, dataArg == -3 && fieldArg == -3,
+                DB_KINDS[which] + ": tipo no encontrado " + typeKey);
+            return;
+        }
         // Variable DB rows grow on valid reads/writes, as measured in WOLF 2.23.
         // Invalid types/fields still use the warning fallback.
         if (type < 0 || type >= d.rows.size()) {
-            host.approximate(250, DB_KINDS[which] + ": tipo no encontrado " + (typeName ? typeKey : type));
+            host.approximate(250, DB_KINDS[which] + ": tipo no encontrado " + type);
             if ((flags & 0x1000) != 0) outOfRangeRead(valueAddress, op, c);
             return;
         }
-        int data = dataName ? d.dataIndex(type, (flags & 0x20000) != 0 ? s.optString(2) : m.getS(dataArg, c)) : m.get(dataArg, c);
-        int field = fieldName ? d.fieldIndex(type, (flags & 0x40000) != 0 ? s.optString(3) : m.getS(fieldArg, c)) : m.get(fieldArg, c);
+        String dataKey = (flags & 0x20000) != 0 ? s.optString(2) : dataName ? m.getS(dataArg, c) : null;
+        int data = dataName ? d.dataIndex(type, dataKey, m.get(9000115, c) >= 300) : m.get(dataArg, c);
+        if (dataName && data < 0) {
+            missingDbName(m, c, flags, valueAddress, fieldArg == -3,
+                DB_KINDS[which] + ": dato no encontrado " + dataKey);
+            return;
+        }
+        String fieldKey = (flags & 0x40000) != 0 ? s.optString(3) : fieldName ? m.getS(fieldArg, c) : null;
+        int field = fieldName ? d.fieldIndex(type, fieldKey) : m.get(fieldArg, c);
+        if (fieldName && field < 0) {
+            missingDbName(m, c, flags, valueAddress, dataArg == -3,
+                DB_KINDS[which] + ": campo no encontrado " + fieldKey);
+            return;
+        }
         // Game.exe (2.22 FUN_00460bb0) turns type/data/field into the variable address field + data*100 +
         // type*1000000 + 1100000000 in 32 bits and uses the general variable reader/writer, so a data >= 10000 or a
         // field >= 100 lands on another slot: [0][10000][0] is [1][0][0] and [0][0][100] is [0][1][0], with no row
@@ -827,13 +1071,22 @@ final class Interpreter {
             if (data == -3 && field == -3) v = typeName ? (Object) type : d.typeNames.get(type);                  // "Get Type #/Name"
             else if (data == -3) v = fieldName ? (Object) field
                 : field >= 0 && field < d.fieldNames.get(type).size() ? d.fieldNames.get(type).get(field) : null;  // "Get Field #/Name"
-            else if (field == -3) v = dataName ? (Object) data
-                : data >= 0 && data < d.dataNames.get(type).size() ? d.dataNames.get(type).get(data) : null;       // "Get Data #/Name"
+            else if (field == -3) v = dataName ? (Object) data : d.dataName(type, data); // "Get Data #/Name"
             else v = data == -1 ? (Object) d.dataCount(type) : field == -1 ? (Object) d.fieldCount(type) : d.get(type, data, field);
             if (v == null) { host.approximate(250, "Lectura fuera de rango: " + dbLocation(which, d, type, data, field)); outOfRangeRead(target, op, c); return; }
             if (v instanceof String) {
-                if (op > 1) throw new Unsupported(250, "Operación numérica sobre cadena: " + dbLocation(which, d, type, data, field));
-                m.setS(target, op == 1 ? m.getS(target, c) + v : (String) v, c);
+                if ((data == -3 || field == -3) && !m.isString(target, c)) {
+                    host.approximate(250, "El nombre de la base de datos requiere una variable de texto");
+                    return;
+                }
+                // 2.2961 and 3.691: only assign and append
+                // change a string. Numeric operators preserve it and execution continues.
+                if (op > 1) return;
+                // The codes inside a database text become their values here, at the read: the variable never holds the
+                // code (2.27, 2.2961 and 3.691). Succubus Prison keeps 65 portraits as
+                // tatie/MY\v[119]-JiBen.png and shows them from the variable.
+                String text = m.expand(data == -3 && field >= 0 ? fieldLabel((String)v, field) : (String)v, c);
+                m.setS(target, op == 1 ? m.getS(target, c) + text : text, c);
             } else m.set(target, applyOp(op, m.get(target, c), ((Number) v).intValue()), c);
             return;
         }
@@ -866,6 +1119,7 @@ final class Interpreter {
         int from = read ? address : valueAddress, to = read ? valueAddress : address;
         if (m.isString(to, c)) {
             String value = !read && source == 2 ? m.expand(s.optString(0, ""), c) : m.isString(from, c) ? m.getS(from, c) : String.valueOf(m.get(from, c));
+            if (read) value = m.expand(value, c);
             if (op > 1) throw new Unsupported(250, "Operación numérica sobre cadena: dirección " + address);
             m.setS(to, op == 1 ? m.getS(to, c) + value : value, c);
         } else {
@@ -919,7 +1173,55 @@ final class Interpreter {
                 out.append("\r\n");
             }
             host.exportFile(file, out.toString());
-        } else if (direction == 0) throw new Unsupported(251, "Leer un CSV a la base de datos aún no está especificado (FUN_004b6080)");
+        } else if (direction == 0) {
+            String text = host.gameFile(file);
+            if (text == null) { host.approximate(251, "CSV no disponible: " + file); return; }
+            importCsv(d, type, data, count, text, m.get(9000115, c) >= 300);
+        }
+    }
+
+    // 2.22 FUN_004b66a0, A closing quote commits a field immediately.
+    // Plain fields need a delimiter, even at EOF. Skip the first physical line unconditionally.
+    private static void importCsv(Memory.Database d, int type, int start, int count, String text, boolean modern) {
+        int header = text.indexOf('\n');
+        if (header < 0) return;
+        int end = start + Math.min(count, 10000 - start);
+        if (!d.dynamic) end = Math.min(end, d.dataCount(type));
+        int row = start, field = 0, fields = d.fieldCount(type);
+        StringBuilder cell = new StringBuilder();
+        boolean quoted = false, closed = false;
+        for (int i = header + 1; i < text.length() && row < end; i++) {
+            char ch = text.charAt(i);
+            if (ch == 0) break;
+            if (ch == '\r') continue;
+            if (quoted) {
+                if (ch != '"') {
+                    if (ch == '\n' && !modern) cell.append('\r'); // WOLF 3 keeps one character (breaks)
+                    cell.append(ch);
+                    continue;
+                }
+                if (i + 1 < text.length() && text.charAt(i + 1) == '"') {
+                    cell.append('"');
+                    i++;
+                    continue;
+                }
+                quoted = false;
+            } else if (ch != ',' && ch != '\n') {
+                if (!closed) {
+                    if (ch == '"') quoted = cell.length() == 0;
+                    else cell.append(ch);
+                }
+                continue;
+            }
+            if (!closed && field < fields && (ch != '\n' || cell.length() != 0)) {
+                String value = cell.toString();
+                d.set(type, row, field, d.numeric(type, field) ? Memory.atoi(value) : value);
+            }
+            cell.setLength(0);
+            closed = ch == '"';
+            if (ch == ',') field++;
+            if (ch == '\n') { row++; field = 0; }
+        }
     }
 
     /** An out-of-range database read yields 0 (or "" for a string target), combined with the operator. */
@@ -1079,7 +1381,7 @@ final class Interpreter {
             value = host.characterInfo(id, item);
         } else if (kind == 2 && a.length() > 3 && ((flags >> 16) & 0x80) != 0) // screen coordinates (WOLF 3.50+)
             value = host.screenPositionInfo(m.get(a.getInt(2), f.ctx), m.get(a.getInt(3), f.ctx), (flags >> 16) & 0x7F);
-        else if (kind == 2 && a.length() > 3 && ((flags >> 16) & 0xFF) <= 11) // items 0-11 measured (TileRules.positionTile)
+        else if (kind == 2 && a.length() > 3 && ((flags >> 16) & 0xFF) <= (host.modernText() ? 0x7F : 11)) // items 0-11 measured (TileRules.positionTile)
             value = host.positionInfo(m.get(a.getInt(2), f.ctx), m.get(a.getInt(3), f.ctx), (flags >> 16) & 0xFF, (flags & 0x20) != 0);
         else if (kind == 3 && a.length() > 2) value = host.otherInfo(m.get(a.getInt(2), f.ctx), f.ctx);
         else if (kind == 4 && a.length() > 3) value = host.pictureInfo(m.get(a.getInt(2), f.ctx), m.get(a.getInt(3), f.ctx), effects != 0);
@@ -1124,14 +1426,7 @@ final class Interpreter {
         if (partialFile == null) return;
         try {
             if (!partialDirty) return;
-            java.nio.file.Path target = partialFile.toPath();
-            java.nio.file.Files.createDirectories(target.getParent());
-            java.nio.file.Path tmp = java.nio.file.Files.createTempFile(target.getParent(), "wolf-", ".tmp");
-            try {
-                java.nio.file.Files.write(tmp, partialSnapshot.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                java.nio.file.Files.move(tmp, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } finally { java.nio.file.Files.deleteIfExists(tmp); }
+            SafeFile.write(partialFile, partialSnapshot.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } finally {
             partialFile = null;
             partialName = null;
@@ -1148,7 +1443,8 @@ final class Interpreter {
         if (partialFile == null || !name.equals(partialName)) {
             flushPartialSave();
             java.io.File file = host.saveFile(name);
-            partialSnapshot = file.exists() ? new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8")) : null;
+            String text = file.exists() ? new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8") : null;
+            partialSnapshot = text == null ? null : new JSONObject(host.modernText() ? WolfText.oneBreak(text) : text);
             partialFile = file;
             partialName = name;
         }
@@ -1159,6 +1455,13 @@ final class Interpreter {
         // Sys24 is the result of reading a save, not an ordinary stored variable.
         if (code == 221 && address == 9000024) {
             m.set(variable, snap != null ? 1 : 0, f.ctx);
+            return;
+        }
+        // A small number is not an address: reading gives that number and writing does nothing; without the file it reads 0
+        // (2.27, 2.29 and 3.69).
+        if (address < 1000000) {
+            if (code == 221 && m.isString(variable, f.ctx)) m.setS(variable, "<<ERROR>>", f.ctx);
+            else if (code == 221) m.set(variable, snap == null ? 0 : address, f.ctx);
             return;
         }
         boolean string = m.isString(address, f.ctx);
@@ -1194,7 +1497,8 @@ final class Interpreter {
         if (code == 221) {
             JSONObject section = snap == null ? null : snap.optJSONObject(string ? "strings" : "numbers");
             if (m.isString(variable, f.ctx)) m.setS(variable, section == null ? "" : section.optString(String.valueOf(key), ""), f.ctx);
-            else m.set(variable, section == null ? 0 : section.optInt(String.valueOf(key), 0), f.ctx);
+            else m.set(variable, section == null ? 0 : section.optInt(String.valueOf(key),
+                    address >= 9000000 && address < 9100000 ? Memory.systemDefault(address - 9000000) : 0), f.ctx);
             return;
         }
         if (snap == null) snap = new JSONObject().put("numbers", new JSONObject()).put("strings", new JSONObject());
@@ -1207,7 +1511,7 @@ final class Interpreter {
     /**
      * 122 regular expressions (WOLF 3, manual 04ev_string), measured on GamePro 3.717:
      * 0x40400 replaces every match of strings[0] with strings[1] ($1.. groups; empty matches are skipped: "a*" on
-     * "aaa" gives "-"); 0x40500 keeps the first group of every match, joined by CRLF; 0x40600 only the first one;
+     * "aaa" gives "-"); 0x40500 keeps the first group of every match, joined by line breaks (one character: breaks); 0x40600 only the first one;
      * nothing found gives "". Case matters. In the expression only text inside <<...>> has its special codes expanded,
      * and the markers go (<<<<.*>>>> is the expression <<.*>>).
      */
@@ -1243,7 +1547,7 @@ final class Interpreter {
                 last = matcher.end();
             } else {
                 String g = matcher.groupCount() >= 1 ? matcher.group(1) : matcher.group();
-                if (!first) out.append("\r\n");
+                if (!first) out.append('\n');
                 out.append(g == null ? "" : g);
                 first = false;
                 if ((flags & ~0x10) == 0x40600) break;
@@ -1266,6 +1570,38 @@ final class Interpreter {
      * 10 cut left up to strings[0], 11 cut left after strings[0] ("<<NotFound>>" when absent).
      * 0x40000 (WOLF 3 extension, not in the 2.24 manual) is rejected explicitly.
      */
+    /** "By reference" side of Set String: a string address is that string itself, a number variable holds the address
+     *  (2.22 FUN_00455fc0 case 2, test FUN_00438d40). Succubus Prison CE313 copies SysS 40-49 this way. */
+    private int reference(int address, Memory.Ctx ctx) {
+        Memory m = host.memory();
+        return m.isString(address, ctx) ? address : m.get(address, ctx);
+    }
+
+    // 122 op 8 restarts at the first occurrence after each removal. A new match
+    // can straddle the cut ("aabb" minus "ab"). Keep the matched prefix at each depth.
+    private static String removeAllText(String text, String part) {
+        int n = part.length();
+        if (n == 0 || !text.contains(part)) return text;
+        if (n == 1) return text.replace(part, "");
+        int[] prefix = new int[n], matched = new int[text.length() + 1];
+        for (int i = 1, j = 0; i < n; i++) {
+            while (j > 0 && part.charAt(i) != part.charAt(j)) j = prefix[j - 1];
+            if (part.charAt(i) == part.charAt(j)) j++;
+            prefix[i] = j;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            int j = matched[out.length()];
+            while (j > 0 && ch != part.charAt(j)) j = prefix[j - 1];
+            if (ch == part.charAt(j)) j++;
+            out.append(ch);
+            if (j == n) out.setLength(out.length() - n);
+            else matched[out.length()] = j;
+        }
+        return out.toString();
+    }
+
     private void string(Frame f, JSONArray a, JSONArray s) throws Exception {
         Memory m = host.memory();
         int flags = a.getInt(1), source = flags & 15, op = (flags >> 8) & 15;
@@ -1289,25 +1625,41 @@ final class Interpreter {
             m.setS(from, text.substring(at + delimiter.length()), f.ctx);
             return;
         }
+        if ((flags & 0x40F00) == 0xE00 && host.modernText()) { // a file in Base64
+            int dest = (flags & 0x10) != 0 ? m.get(a.getInt(0), f.ctx) : a.getInt(0);
+            String name = source == 0 ? m.expand(s.optString(0, ""), f.ctx) : m.getS(source == 2 ? m.get(a.getInt(2), f.ctx) : a.getInt(2), f.ctx), text = host.fileBase64(name);
+            m.setS(dest, text == null ? "<NoFile>" : text, f.ctx);
+            return;
+        }
         int regexOp = flags & ~0x10;
         if (regexOp == 0x40400 || regexOp == 0x40500 || regexOp == 0x40600) { regexString(f, a, s, flags); return; }
         boolean stripCodes = (flags & 0x40000) != 0 && op == 0;
-        if ((flags & ~(stripCodes ? 0x43F13 : 0x3F13)) != 0 || source > 3)
+        boolean takeLast = (flags & ~0x13) == 0x40100 && source <= 2;
+        if (!takeLast && ((flags & ~(stripCodes ? 0x43F13 : 0x3F13)) != 0 || source > 3))
             throw new Unsupported(122, "Variante de Set String no documentada en el manual 2.24: 0x" + Integer.toHexString(flags));
         int dest = (flags & 0x10) != 0 ? m.get(a.getInt(0), f.ctx) : a.getInt(0);
         String left = m.getS(dest, f.ctx);
+        // The other text of the operation: typed in, a variable, or a variable by reference.
+        int rightAddress = source == 1 ? a.getInt(2) : source == 2 ? reference(a.getInt(2), f.ctx) : -1;
         if (source == 3) {
-            if (!host.keyboard(this, (flags & 0x2000) != 0 ? left : "", Math.max(1, a.optInt(2, 30)), (flags & 0x1000) != 0)) { f.pc--; return; }
+            // The length is a value like any other and counts bytes. The operation runs on an empty text first, the string
+            // stays empty while the player types and then takes that result and the typed text; Cancel gives the result
+            // alone (2.29/3.69/3.717/3.739).
+            int length = a.optInt(2, 30); if (length >= 1000000) length = m.get(length, f.ctx);
+            boolean modern = host.modernText();
+            if (!host.keyboard(this, (flags & 0x2000) != 0 ? left : "", modern ? Math.max(4, Math.min(5000, length)) : Math.max(2, Math.min(500, length)), (flags & 0x1000) != 0)) { f.pc--; waitFrames = 1; return; }
+            textBefore = op == 1 || op == 8 ? left : op == 9 ? left.replace(m.expand(s.optString(0, ""), f.ctx), m.expand(s.optString(1, ""), f.ctx)) : "";
+            m.setS(dest, "", f.ctx);
             textDest = dest; textCtx = f.ctx; blocked = true;
             return;
         }
         switch (op) {
             // Manual entry strings take special codes (\cself[], \v[]...) expanded when the command runs: Yukino's NPC
             // talk replaces "/b" with "\cself[6]:" to insert the speaker name (shown as ":" when left unexpanded).
-            case 8: m.setS(dest, left.replace(m.expand(s.optString(0, ""), f.ctx), ""), f.ctx); return;
+            case 8: m.setS(dest, removeAllText(left, rightAddress >= 0 ? m.getS(rightAddress, f.ctx) : m.expand(s.optString(0, ""), f.ctx)), f.ctx); return;
             case 9: m.setS(dest, left.replace(m.expand(s.optString(0, ""), f.ctx), m.expand(s.optString(1, ""), f.ctx)), f.ctx); return;
             case 10: case 11: {
-                String mark = m.expand(s.optString(0, ""), f.ctx);
+                String mark = rightAddress >= 0 ? m.getS(rightAddress, f.ctx) : m.expand(s.optString(0, ""), f.ctx);
                 int at = sliceDelimiter(left, mark, m.get(9000115, f.ctx) >= 300);
                 String part = at < 0 ? "<<NotFound>>" : op == 10 ? left.substring(0, at) : left.substring(at + mark.length());
                 m.setS(dest, part.replace("\\\\", "\\"), f.ctx);
@@ -1315,9 +1667,22 @@ final class Interpreter {
             }
             default: break;
         }
-        int rightAddress = source == 1 ? a.getInt(2) : source == 2 ? m.get(a.getInt(2), f.ctx) : -1;
-        String right = source == 0 ? m.expand(s.optString(0, ""), f.ctx) : m.getS(rightAddress, f.ctx);
+        String right;
+        if (source == 0) right = m.expand(s.optString(0, ""), f.ctx);
+        else if (source == 1 && !m.isString(rightAddress, f.ctx))
+            right = "<<ERROR>>";
+        else right = m.getS(rightAddress, f.ctx);
+        // A database text named by its address: WOLF 2 reads its codes as values, 3.691 copies them as they are (same tests).
+        if (rightAddress >= 1000000000 && m.get(9000115, f.ctx) < 300) right = m.expand(right, f.ctx);
         if (stripCodes) right = stripStringCodes(m.expand(right, f.ctx));
+        // 2.2961 appends as usual. 3.691 moves one Unicode scalar
+        // writing the source first even if both addresses refer to the same string.
+        if (takeLast && m.get(9000115, f.ctx) >= 300) {
+            int at = right.isEmpty() ? 0 : right.offsetByCodePoints(right.length(), -1);
+            if (source != 0) m.setS(rightAddress, right.substring(0, at), f.ctx);
+            m.setS(dest, right.substring(at), f.ctx);
+            return;
+        }
         switch (op) {
             case 0: m.setS(dest, right, f.ctx); break;
             case 1: m.setS(dest, left + right, f.ctx); break;
@@ -1334,19 +1699,23 @@ final class Interpreter {
             case 5: {
                 // WOLF 3 (GamePro 3.717, measured twice): a name starting with "<<" runs the
                 // special code, as Set String's special-code entry does; a missing file reads "<NoFile>".
-                // WOLF 2 is not measured: it keeps "" for a missing file.
+                // 2.27 and 2.29 also give "<NoFile>".
                 boolean modern = m.get(9000115, f.ctx) >= 300;
                 if (modern && right.startsWith("<<")) { String r = host.specialCode(right); if (r != null) m.setS(dest, r, f.ctx); break; }
-                String text = host.gameFile(right);
+                String text = host.gameFile(right, modern ? Math.max(0, m.get(a.optInt(3), f.ctx)) : -1);
                 // WOLF 3 drops every CR while reading (GamePro 3.717 and 3.739, 2026-12-14: "a\r\nb" -> "a\nb",
                 // "a\rb" -> "ab"). Aika's translator (common 3) looks for "[JP]\n<event text>\n" in CRLF files:
                 // with the CRs kept nothing matched and every message stayed in Japanese.
                 if (text != null && modern) text = text.replace("\r", "");
-                m.setS(dest, text != null ? text : modern ? "<NoFile>" : "", f.ctx);
+                // Codes in the file become their values at the read, as in a database text (same tests).
+                m.setS(dest, text != null ? m.expand(text, f.ctx) : "<NoFile>", f.ctx);
                 break;
             }
             // WOLF 3 writes each "\n" as "\r\n" (same measurement: a file read as "a\nb" was written "a\r\nb").
-            case 6: host.exportFile(right, m.get(9000115, f.ctx) >= 300 ? left.replace("\r\n", "\n").replace("\n", "\r\n") : left); break;
+            case 6: left = left.replace("\\\\", "\\"); // a pair is one written backslash
+                if (m.get(9000115, f.ctx) >= 300) host.exportFile(right, left.replace("\r\n", "\n").replace("\n", "\r\n"), m.get(a.optInt(3), f.ctx));
+                else host.exportFile(right, left);
+                break;
             case 7: m.setS(dest, host.folderList(right), f.ctx); break;
             default: throw new Unsupported(122, "Operación de cadena " + op);
         }
@@ -1430,11 +1799,12 @@ final class Interpreter {
     }
 
     int textDest = -1;
+    private String textBefore = "";
     Memory.Ctx textCtx;
 
-    /** Keyboard input finished (null when cancelled: the variable becomes empty). */
+    /** Keyboard input finished (null when cancelled). */
     void provideText(String text) {
-        if (textDest >= 0) host.memory().setS(textDest, text == null ? "" : text, textCtx);
+        if (textDest >= 0) host.memory().setS(textDest, text == null ? textBefore : textBefore + text, textCtx);
         textDest = -1;
         blocked = false;
     }
@@ -1444,8 +1814,8 @@ final class Interpreter {
         int id = a.getInt(0);
         if (id >= 1000000) id = m.get(id, f.ctx);
         // 600100+k: common event relative to the running one (this + k), used by the base system ("Start Menu" = 126+1).
-        if (id >= 600000 && id < 700000) {
-            if (f.ctx.ceId < 0) throw new Unsupported(code, "Llamada relativa fuera de un evento común: " + id);
+        // Outside a common event it counts from -1 (call*).
+        if (id >= 600000) {
             // Relative to the running common event and clamped to 0..count-1 (Game.exe 2.22 FUN_0045d6b0).
             int target = Math.max(0, f.ctx.ceId + (id - 600100)), count = host.commonEventCount();
             id = 500000 + (count > 0 ? Math.min(target, count - 1) : target);
@@ -1461,7 +1831,14 @@ final class Interpreter {
             callCommon(f, id - 500000, a, 1, s, literalOffset);
             return;
         }
-        if (code == 210 && id >= -1 && id < 500000) {
+        if (code == 211 && id < 500000) {
+            // Negative id does nothing in 2.29 and 3.69 (r211neg).
+            if (id < 0) return;
+            host.reserveMapEvent(id, m.get(a.optInt(1, 0), f.ctx));
+            return;
+        }
+        if (id < -1) return;
+        if (code == 210 && id < 500000) {
             if (id == -1) id = f.ctx.eventId; // -1: this event (2.22 FUN_0045d6b0)
             // Missing event or page: ignored (the PC player only reports it in debug mode).
             // WOLF 3 (GamePro 3.717, 3.738 and 3.739; and call_page_var): the page is

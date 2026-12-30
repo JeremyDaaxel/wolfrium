@@ -13,12 +13,15 @@ export const SAMPLES = {
       { title: 'Elige el motor gráfico', items: [
         { id: 'native', icon: 'play', label: 'Wolfrium', detail: 'Nativo · Tus partidas' },
         { id: 'retrom', icon: 'fast', label: 'Retrom', detail: 'Web · Más lento, sin partidas' } ] },
-      { items: [ { id: 'reimport', icon: 'refresh', label: 'Reimportar' }, { id: 'cover', icon: 'photo', label: 'Cambiar foto' } ] },
+      { title: 'Mis saves', items: [
+        { id: 'save:Save/SaveData01.sav', icon: 'save', label: 'Partida 1', detail: 'SaveData01.sav' },
+        { id: 'importsave', icon: 'folder', label: 'Importar partida' } ] },
+      { items: [ { id: 'reimport', icon: 'refresh', label: 'Reimportar' }, { id: 'cover', icon: 'brush', label: 'Cambiar icono' } ] },
     ],
   },
   'Acerca de': {
     type: 'notice', tone: 'info', wave: true, logo: true, image: wolfIcon, title: 'Acerca de Wolfrium', dismissible: false,
-    message: 'Motor nativo de Android para juegos de WOLF RPG Editor. Versión 0.3.0 (preliminar).\n\nCréditos:\n• UberWolf © 2023 Sinflower, MIT\n• Archivador de DX Library © Takumi Yamada\n• Retrom wolf-web 0.1.0, MPL 2.0, sin cambios (github.com/retrom-project/wolf-web)\n• Iconos Streamline Flex, CC BY 4.0\n\nSin relación con SmokingWOLF, autor de WOLF RPG Editor.',
+    message: 'Motor nativo de Android para juegos de WOLF RPG Editor. Versión 0.5.0 (preliminar).\n\nCréditos:\n• UberWolf © 2023 Sinflower, MIT\n• Archivador de DX Library © Takumi Yamada\n• Retrom wolf-web 0.1.0, MPL 2.0, sin cambios (github.com/retrom-project/wolf-web)\n• Iconos Streamline Flex, CC BY 4.0\n\nSin relación con SmokingWOLF, autor de WOLF RPG Editor.',
     buttons: [{ id: 'ok', label: 'Aceptar', style: 'primary' }],
   },
   'Ayuda': {
@@ -32,6 +35,7 @@ export const SAMPLES = {
       { title: 'Partida', items: [
         { id: 'speed', kind: 'choice', icon: 'fast', label: 'Velocidad', detail: 'Acelera textos, animaciones y combates', value: '1', options: [{ id: '1', label: '1×' }, { id: '2', label: '2×' }, { id: '4', label: '4×' }] },
         { id: 'screenshot', icon: 'camera', label: 'Captura de pantalla', detail: 'Se guarda en Imágenes › Wolfrium' },
+        { id: 'report', icon: 'alert', label: 'Report', detail: 'Si algo falla en este juego, envíalo' },
         { id: 'title', icon: 'home', label: 'Volver al título', style: 'danger' },
       ] },
       { title: 'Pantalla', items: [
@@ -45,17 +49,38 @@ export const SAMPLES = {
         { id: 'edit', icon: 'gamepad', label: 'Editar controles', detail: 'Mover y cambiar el tamaño de los botones' },
       ] },
       { title: 'Herramientas', items: [
-        { id: 'cheats', icon: 'sparkle', label: 'Trucos', detail: 'Partida actual y archivos guardados' },
         { id: 'map', icon: 'map', label: 'Explorar mapa' },
         { id: 'issues', icon: 'shield', label: 'Estado de compatibilidad', count: 3 },
       ] },
     ],
+  },
+  'Trucos': {
+    type: 'cheats', image: wolfIcon, game: 'President Yukino', selected: 0, canRestore: true,
+    sources: [{ name: 'Partida actual' }, { name: 'SaveData01.sav', modified: 1798300000000 }, { name: 'System.sav', system: true, modified: 1798310000000 }],
+    variables: [[2000001, '所持金', 1250], [2000002, 'レベル', 4], [2000014, '好感度', 32], [2000020, '', 0], [2100003, '日付', 7]],
+    tables: [{ id: 1, name: '主人公', fields: ['HP', '攻撃力', '防御力'], rows: [[0, 'Yukino', [120, 15, 9]]] }],
+  },
+  'Opciones Kirikiri': {
+    type: 'drawer', image: wolfIcon, title: 'Tenioha! feat. Mami', subtitle: 'motor Kirikiri',
+    sections: [{ title: 'Partida', items: [
+      { id: 'report', icon: 'alert', label: 'Report', detail: 'Si algo falla en este juego, envíalo' },
+      { id: 'exit', icon: 'exit', label: 'Salir del juego', detail: 'Vuelve a la biblioteca', style: 'danger' },
+    ] }],
+  },
+  'Kirikiri, primera vez': {
+    type: 'notice', teacher: true, title: '¡Wolfrium ahora soporta Kirikiri!', message: 'Toca con tres dedos para abrir el menú',
+    buttons: [{ id: 'ok', label: 'Aceptar', style: 'primary' }],
   },
   'Evento detenido': {
     type: 'notice', tone: 'error', title: 'Evento detenido', dismissible: false,
     message: 'Wolfrium no pudo ejecutar esta instrucción. Si omites el evento, podrías perder parte de la escena o impedir que avance la partida.',
     trace: 'Común 219 プレイヤーの選択 · línea 388\n  llamado desde Común 234 ゲームコモン · línea 12\n  llamado desde Común 261 オープニングコモン · línea 330\n  llamado desde TitleMap.mps / タイトル用イベント (0) · línea 48 · comando 402\nComando pendiente',
     buttons: [{ id: 'title', label: 'Volver al título', style: 'ghost' }, { id: 'skip', label: 'Continuar sin este evento', style: 'primary' }],
+  },
+  'Report': {
+    type: 'notice', tone: 'warning', title: '¡Uy! Apareció un error', message: '¿Deseas enviar el registro de errores?', comment: '¿Qué pasó? (opcional)',
+    trace: 'Wolfrium 0.5.0-beta · APK 49b8dd90\nHONOR ABC-1234 · Android 14 (34) · RAM 7600 MB (libre 2100)\n\n== Fallos: 1 ==\n\n1) 2026-12-24 11:43 · Evento detenido · President Yukino\nEvento común 48 · línea 12 · comando 999', traceLabel: 'Lo que se envía',
+    buttons: [{ id: 'close', label: 'Cerrar', style: 'ghost' }, { id: 'copy', label: 'Copiar', style: 'ghost' }, { id: 'share', label: 'Enviar', style: 'primary' }],
   },
   'Escribir': { type: 'input', title: 'Escribe tu nombre', value: 'Yukino', maxLength: 8, cancelable: true },
   'Mapas': {

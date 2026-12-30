@@ -44,6 +44,7 @@ public final class WebSheet {
         s.setJavaScriptEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setBlockNetworkLoads(true); // the page is packed in the app; only ErrorLog connects, when the player sends a report
         s.setTextZoom(100);
         view.setBackgroundColor(Color.TRANSPARENT);
         view.setVerticalScrollBarEnabled(false);
@@ -59,11 +60,14 @@ public final class WebSheet {
     }
 
     public boolean isShowing() { return view.getVisibility() == View.VISIBLE; }
+    /** A screen that takes the touches: not a toast, nor one that is fading out. */
+    public boolean isOpen() { return isShowing() && handler != null; }
 
     /** Called after a screen closes (to restore immersive mode, unblock input...). */
     public void setOnHide(Runnable r) { onHide = r; }
 
-    /** The theme setting (SharedPreferences "display" "theme"): "system", "light" or "dark". */
+    /** The theme setting (SharedPreferences "display" "theme"): "system", "light", "dark" or a dark palette
+     *  ("cetacean", "ember", "violet": ui-web/src/index.css and LibraryActivity.palette()). */
     public static String theme(android.content.Context c) {
         return c.getSharedPreferences("display", android.content.Context.MODE_PRIVATE).getString("theme", "system");
     }
@@ -75,29 +79,37 @@ public final class WebSheet {
     /** Whether Wolfrium's screens are dark: the theme setting, or the phone's mode when it is "system". */
     public static boolean dark(android.content.Context c) {
         String t = theme(c);
-        return "dark".equals(t) || (!"light".equals(t) && systemDark(c));
+        return "system".equals(t) ? systemDark(c) : !"light".equals(t);
     }
 
     /** Shows a screen (see android/ui-web/src/screens.jsx for the types); a new screen replaces the one up. */
-    public void show(JSONObject spec, Answer answer) {
+    public void show(JSONObject spec, Answer answer) { show(quoted(spec), answer); }
+
+    /** The text of a screen for {@link #show(String, Answer)}: a big one (the cheat editor) is written off the main thread. */
+    public static String quoted(JSONObject spec) { return JSONObject.quote(spec.toString()); }
+
+    public void show(String quoted, Answer answer) {
+        JSONObject state = new JSONObject();
         try {
-            spec.put("token", ++token);
-            spec.put("theme", theme(activity));
-            spec.put("systemDark", systemDark(activity));
+            state.put("token", ++token);
+            state.put("theme", theme(activity));
+            state.put("systemDark", systemDark(activity));
         } catch (Exception ignored) {}
         handler = answer;
         view.setVisibility(View.VISIBLE);
         view.bringToFront();
         view.requestFocus();
-        run("document.documentElement.lang=" + JSONObject.quote(AppLanguage.es() ? "es" : "en") + ";WolfUI.show(" + JSONObject.quote(spec.toString()) + ")");
+        run("document.documentElement.lang=" + JSONObject.quote(AppLanguage.code()) + ";WolfUI.show(Object.assign(JSON.parse(" + quoted + ")," + state + "))");
     }
 
     public void hide() { if (isShowing()) run("WolfUI.hide()"); }
     public void toast(String text) {
         view.setVisibility(View.VISIBLE);
         run("WolfUI.theme(" + JSONObject.quote(theme(activity)) + "," + systemDark(activity) + ")");
-        run("document.documentElement.lang=" + JSONObject.quote(AppLanguage.es() ? "es" : "en") + ";WolfUI.toast(" + JSONObject.quote(text) + ")"); ui.postDelayed(() -> { if (handler == null) view.setVisibility(View.GONE); }, 2600); }
+        run("document.documentElement.lang=" + JSONObject.quote(AppLanguage.code()) + ";WolfUI.toast(" + JSONObject.quote(text) + ")"); ui.postDelayed(() -> { if (handler == null) view.setVisibility(View.GONE); }, 2600); }
     public void progress(String text) { run("WolfUI.progress(" + JSONObject.quote(text) + ")"); }
+    /** The same on a progress screen with a picture, whose title becomes `title` (the game being imported). */
+    public void progress(String text, String title) { run("WolfUI.progress(" + JSONObject.quote(text) + "," + JSONObject.quote(title) + ")"); }
     /** A progress screen with a picture: the work is done, so the picture comes out of its mosaic and the screen closes. */
     /** Ends a progress screen with a picture: `title` (the game's name) above a pill saying `text`. */
     public void reveal(String text, String title) { run("WolfUI.reveal(" + JSONObject.quote(text) + "," + JSONObject.quote(title) + ")"); }
@@ -119,12 +131,18 @@ public final class WebSheet {
             JSONObject a = new JSONObject(json);
             if (a.optInt("token") != token) return; // an answer from a screen already replaced
             Answer h = handler;
-            if (a.optBoolean("closed")) {
-                handler = null;
+            boolean closed = a.optBoolean("closed");
+            int shown = token;
+            if (closed) handler = null;
+            if (h != null && !"__closed".equals(a.optString("id"))) h.on(a);
+            // Hide only when the answer did not open the next screen: hiding first flashed the library for a frame
+            // between a save's page and its game's page.
+            if (closed && token == shown) {
+                // A real answer leaves the screen up (main.jsx close): fade it out now; its "__closed" hides the view.
+                if (!"__closed".equals(a.optString("id"))) { run("WolfUI.hide()"); return; }
                 view.setVisibility(View.GONE);
                 if (onHide != null) onHide.run();
             }
-            if (h != null && !"__closed".equals(a.optString("id"))) h.on(a);
         } catch (Exception ignored) {}
     }
 
@@ -174,7 +192,7 @@ public final class WebSheet {
 
     public static JSONObject section(String title, JSONObject... items) {
         JSONObject o = new JSONObject();
-        try { if (title != null) o.put("title", title); JSONArray a = new JSONArray(); for (JSONObject i : items) a.put(i); o.put("items", a); } catch (Exception ignored) {}
+        try { if (title != null) o.put("title", title); JSONArray a = new JSONArray(); for (JSONObject i : items) if (i != null) a.put(i); o.put("items", a); } catch (Exception ignored) {}
         return o;
     }
 
@@ -193,6 +211,21 @@ public final class WebSheet {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
             spec.put("image", "data:image/png;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP));
+        } catch (Exception ignored) {}
+        return spec;
+    }
+
+    private static String menuImage, menuImageKey;
+
+    /** The game's picture in a spec, decoded once per game: menus open over a running game. Any thread. */
+    public static synchronized JSONObject image(JSONObject spec, Activity activity, java.io.File gameDir) {
+        String key = String.valueOf(gameDir);
+        try {
+            if (!key.equals(menuImageKey)) {
+                menuImage = image(new JSONObject(), gameImage(activity, gameDir)).optString("image", "wolf");
+                menuImageKey = key;
+            }
+            spec.put("image", menuImage);
         } catch (Exception ignored) {}
         return spec;
     }
@@ -216,7 +249,7 @@ public final class WebSheet {
     /** Options drawer: the game's name as the title, the WOLF and Wolfrium versions under it. */
     public static JSONObject gameOptions(String game, int build, String engine, JSONObject... sections) {
         String wolf = build > 0 ? String.format(java.util.Locale.ROOT, "WOLF %d.%02d · ", build / 100, build % 100) : "";
-        JSONObject o = menu("wolf", game, wolf + "motor " + engine, false, sections);
+        JSONObject o = menu("wolf", game, wolf + AppLanguage.format("motor %1$s", "engine %1$s", engine), false, sections);
         try { o.put("type", "drawer"); } catch (org.json.JSONException ignored) {}
         return o;
     }
@@ -254,7 +287,7 @@ public final class WebSheet {
         try {
             o.put("type", "menu").put("icon", icon).put("title", title).put("columns", columns);
             if (subtitle != null) o.put("subtitle", subtitle);
-            JSONArray a = new JSONArray(); for (JSONObject s : sections) a.put(s); o.put("sections", a);
+            JSONArray a = new JSONArray(); for (JSONObject s : sections) if (s != null) a.put(s); o.put("sections", a);
         } catch (Exception ignored) {}
         return o;
     }

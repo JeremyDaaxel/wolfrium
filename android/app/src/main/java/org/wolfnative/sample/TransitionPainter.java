@@ -4,12 +4,21 @@ import android.graphics.*;
 
 /** Android compositor shared by the player, screen captures and the device probe. */
 final class TransitionPainter {
+    // Premultiply to RGBA8888 before blending. A flat Paint rounded down in
+    // 26 PC flash samples on SDK 34. Reuse the texel across frames.
+    private static final ThreadLocal<Bitmap> flashTile = new ThreadLocal<>();
     static void flash(Canvas c, ScreenTone tone, long frame, int width, int height) {
         int alpha = tone.flashOpacity(frame);
         if (alpha == 0) return;
         Paint paint = new Paint();
-        paint.setColor(Color.argb(alpha, Math.round(tone.flashColor(0)),
+        Bitmap tile = flashTile.get();
+        if (tile==null) {
+            tile=Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888);
+            flashTile.set(tile);
+        }
+        tile.setPixel(0,0,Color.argb(alpha, Math.round(tone.flashColor(0)),
                 Math.round(tone.flashColor(1)), Math.round(tone.flashColor(2))));
+        paint.setShader(new BitmapShader(tile,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP));
         c.drawRect(0, 0, width, height, paint);
     }
 

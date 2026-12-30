@@ -1,0 +1,89 @@
+// MenuItem y Window.menu de Kirikiri 2, sin ventanas de Windows. La app lee el arbol con WolfKiri.menu() y pulsa con
+// WolfKiri.pulsa(). Los nombres internos llevan _wk_ porque las clases hijas comparten los miembros del objeto.
+class MenuItem
+{
+	var _wk_ventana, _wk_raiz = false, _wk_padre = null, _wk_hijos = [];
+	var _wk_texto = "", _wk_marca = false, _wk_activo = true, _wk_grupo = 0, _wk_radio = false, _wk_atajo = "", _wk_ver = true;
+
+	function MenuItem(ventana, texto = "")
+	{
+		if (typeof ventana != "Object" || ventana === null) throw new Exception("Specify Window");
+		_wk_ventana = ventana;
+		if (typeof texto == "Object") _wk_raiz = true; // el menu propio de una ventana
+		else _wk_texto = string texto;
+	}
+	function finalize()
+	{
+		var h = _wk_hijos;
+		_wk_hijos = [];
+		for (var i = 0; i < h.count; i++) invalidate h[i] if (isvalid h[i]);
+		if (_wk_padre !== null && isvalid _wk_padre) _wk_padre._wk_hijos.remove(this);
+		_wk_padre = null;
+	}
+	function add(item) { insert(item, _wk_hijos.count); }
+	function insert(item, i)
+	{
+		if (item._wk_padre !== null) item._wk_padre.remove(item);
+		_wk_hijos.insert(i, item);
+		item._wk_padre = this;
+	}
+	function remove(item)
+	{
+		if (_wk_hijos.find(item) < 0) throw new Exception("Not a child menu item");
+		_wk_hijos.remove(item);
+		item._wk_padre = null;
+	}
+	function popup() { return 0; }
+	function onClick() {}
+	function fireClick() { onClick(); }
+
+	property caption  { getter { return _wk_texto; }  setter(v) { _wk_texto = string v; } }
+	property enabled  { getter { return _wk_activo; } setter(v) { _wk_activo = !!v; } }
+	property visible  { getter { return _wk_ver; }    setter(v) { _wk_ver = !!v; } }
+	property group    { getter { return _wk_grupo; }  setter(v) { _wk_grupo = int v; } }
+	property radio    { getter { return _wk_radio; }  setter(v) { _wk_radio = !!v; } }
+	property shortcut { getter { return _wk_atajo; }  setter(v) { _wk_atajo = string v; } }
+	property checked
+	{
+		getter { return _wk_marca; }
+		setter(v)
+		{
+			if (v && _wk_radio && _wk_padre !== null) // en un grupo solo queda marcada una
+			{
+				var h = _wk_padre._wk_hijos;
+				for (var i = 0; i < h.count; i++) h[i]._wk_marca = false if (h[i]._wk_radio && h[i]._wk_grupo == _wk_grupo);
+			}
+			_wk_marca = !!v;
+		}
+	}
+	property index
+	{
+		getter { return _wk_padre === null ? 0 : _wk_padre._wk_hijos.find(this); }
+		setter(v)
+		{
+			if (_wk_padre === null) return;
+			var h = _wk_padre._wk_hijos;
+			h.remove(this);
+			h.insert(v < 0 ? 0 : v > h.count ? h.count : v, this);
+		}
+	}
+	property children { getter { var c = []; c.assign(_wk_hijos); return c; } }
+	property parent   { getter { return _wk_padre; } }
+	property window   { getter { return root._wk_raiz ? root._wk_ventana : null; } }
+	property root     { getter { var r = this; while (r._wk_padre !== null) r = r._wk_padre; return r; } }
+	property HMENU    { getter { return 0; } }
+}
+
+property _wk_menuDeVentana
+{
+	getter
+	{
+		if (typeof this._wk_menu == "undefined")
+		{
+			this._wk_menu = new global.MenuItem(this, this);
+			this.add(this._wk_menu); // se libera con la ventana
+		}
+		return this._wk_menu;
+	}
+}
+&Window.menu = &_wk_menuDeVentana incontextof null;

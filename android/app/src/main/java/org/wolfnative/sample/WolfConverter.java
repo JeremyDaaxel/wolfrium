@@ -199,7 +199,11 @@ final class WolfConverter {
             o.put("route", route);
         } else if (flag != 0) throw new IOException("Command terminator " + flag + " at " + r.pos);
         if (r.trailing == null) r.trailing = r.peek() == 0;
-        if (r.trailing) r.expect(b(0));
+        if (r.trailing) {
+            // WOLF 3.5+ length-prefixed tail, normally 0; GamePro 3.722 data stores 01 xx after some commands.
+            int n = r.u8();
+            if (n > 0) o.put("extra", bytesList(r.read(n)));
+        }
         return o;
     }
 
@@ -241,11 +245,31 @@ final class WolfConverter {
         return e;
     }
 
+    // ANSI map headers only. The 3.691 player uses the Windows ANSI page,
+    // while 3.271 reads Shift-JIS even on a Western Windows installation.
+    static int legacyMapPage(JSONObject config, int player, int detected, Locale locale) {
+        if (!"wolf3".equals(config.optString("formatFamily"))) return detected;
+        int version = player != 0 ? player : config.optInt("engineVersion");
+        if (version == 327) return 932;
+        if (version != 369) return detected;
+        switch (locale.getLanguage()) {
+            case "ja": return 932;
+            case "es": case "en": case "fr": case "de": case "it": case "pt":
+            case "nl": case "da": case "sv": case "fi": case "nb": return 1252;
+            default: return detected;
+        }
+    }
+
     static JSONObject readMap(String fileName, byte[] bytes) throws IOException, JSONException {
+        return readMap(fileName, bytes, codePage);
+    }
+
+    static JSONObject readMap(String fileName, byte[] bytes, int legacyPage) throws IOException, JSONException {
         Reader r = new Reader(bytes, StandardCharsets.UTF_8);
         byte[] magic = new byte[16]; System.arraycopy("WOLFM".getBytes(StandardCharsets.US_ASCII), 0, magic, 10, 5);
         r.expect(magic);
-        int header = r.u8(); r.encoding = encodingFor(header);
+        int header = r.u8();
+        r.encoding = header == 0 ? (legacyPage == 1252 ? WIN1252 : CP932) : encodingFor(header);
         r.expect(b(0, 0, 0));
         long unknown = r.u32(); int version = r.u8();
         if ((unknown != 0x64 && unknown != 0x65 && unknown != 0x67) || (version != 0x65 && version != 0x66 && version != 0x67 && version != 0x69))
@@ -288,7 +312,30 @@ final class WolfConverter {
         return new Object[]{r, header, r.u8()};
     }
 
+    /**
+     * WOLF 2.x "protected" .dat (Naked Order, CIRCLE STREAK): when the first byte is not 0, bytes 0..9 are a crypt
+     * header and the rest is XORed with MSVC rand() >> 12 from three seeds taken from that header (every byte, every
+     * 2nd, every 5th). Seeds: Game.dat bytes 0, 8, 6; CommonEvent.dat and TileSetData.dat bytes 0, 3, 9. UberWolf
+     * (WolfDataDecrypt.hpp v2_0, FileCoder::decryptV2_0; MIT, Sinflower) for Game.dat and CommonEvent.dat; the
+     * TileSetData indices were found by trying every header byte triple until the file parsed (only 0, 3, 9 does).
+     * Returns the plain file: the container magic with a 0 header byte, then the decrypted body.
+     */
+    static byte[] unprotect(byte[] bytes, char kind, int s0, int s1, int s2) {
+        if (bytes.length < 10 || bytes[0] == 0 || bytes[1] == 'P') return bytes; // plain, or the WOLF 3 scheme
+        int[] seeds = {bytes[s0] & 0xFF, bytes[s1] & 0xFF, bytes[s2] & 0xFF}, step = {1, 2, 5};
+        byte[] out = new byte[bytes.length];
+        byte[] magic = {0, 'W', 0, 0, 'O', 'L', 0, 'F', (byte) kind, 0};
+        System.arraycopy(magic, 0, out, 0, 10);
+        System.arraycopy(bytes, 10, out, 10, bytes.length - 10);
+        for (int i = 0; i < 3; i++) {
+            WolfProCrypt.MsvcRand rand = new WolfProCrypt.MsvcRand(seeds[i]);
+            for (int j = 10; j < out.length; j += step[i]) out[j] ^= (byte) (rand.next() >> 12);
+        }
+        return out;
+    }
+
     static JSONArray readTilesets(byte[] bytes) throws IOException, JSONException {
+        bytes = unprotect(bytes, 'M', 0, 3, 9);
         Object[] c = openContainer(bytes, (byte) 'F', (byte) 'M');
         Reader r = (Reader) c[0]; int version = (Integer) c[2];
         if (version != 0xd1 && version != 0xd2 && version != 0xd3) throw new IOException("Unknown tileset version 0x" + Integer.toHexString(version));
@@ -314,6 +361,7 @@ final class WolfConverter {
     }
 
     static JSONArray readCommonEvents(byte[] bytes) throws IOException, JSONException {
+        bytes = unprotect(bytes, 'C', 0, 3, 9);
         Object[] c = openContainer(bytes, (byte) 'F', (byte) 'C');
         Reader r = maybeLz4((Reader) c[0], 19, new boolean[1]);
         JSONArray events = new JSONArray();
@@ -425,7 +473,27 @@ final class WolfConverter {
         return types;
     }
 
+    /**
+     * Game.dat's string 8: the text Game.exe appends to the game's title in the window's title bar, where authors put
+     * the version (" v1.01", " ver1.01", " 1.09.01", " Release Ver1.2"); "" if empty or unreadable.
+     * Checked against the PC title bars of Succubus Prison ("Succubus Prison v1.01") and Netorare Imouto Misaki.
+     */
+    public static String titleSuffix(byte[] bytes) {
+        try {
+            bytes = unprotect(bytes, 'M', 0, 8, 6);
+            Reader r = new Reader(bytes, StandardCharsets.UTF_8);
+            r.expect(b(0, 'W', 0, 0, 'O', 'L', 0, 'F', 'M'));
+            r.encoding = encodingFor(r.u8());
+            r.read(r.count());
+            int ns = r.count();
+            String s = "";
+            for (int i = 0; i < ns && i <= 8; i++) s = r.string();
+            return ns > 8 ? s : "";
+        } catch (Exception e) { return ""; }
+    }
+
     static JSONObject readGameSettings(byte[] bytes) throws IOException, JSONException {
+        bytes = unprotect(bytes, 'M', 0, 8, 6);
         Reader r = new Reader(bytes, StandardCharsets.UTF_8);
         r.expect(b(0, 'W', 0, 0, 'O', 'L', 0, 'F', 'M'));
         int header = r.u8(); r.encoding = encodingFor(header);
@@ -438,7 +506,7 @@ final class WolfConverter {
         int nshort = r.count();
         int[] shorts = new int[nshort];
         for (int i = 0; i < nshort; i++) { byte[] s = r.read(2); shorts[i] = (s[0] & 0xff) | (s[1] & 0xff) << 8; }
-        if (settings.length < 13 || strings.length < 8 || shorts.length < 16) throw new IOException("Incomplete game configuration");
+        if (settings.length < 13 || strings.length < 8 || shorts.length < 15) throw new IOException("Incomplete game configuration");
         if (size != bytes.length - 1) {
             // Translated WOLF 3 data can retain the pre-translation length. Check the complete
             // fixed tail (including offsets and random bytes) instead of rewriting the user's file.
@@ -464,9 +532,14 @@ final class WolfConverter {
         return new JSONObject().put("schemaVersion", 1).put("formatFamily", header == 0x55 ? "wolf3" : "wolf2")
             .put("title", strings[0]).put("heroGraphic", strings[7]).put("fonts", fonts)
             .put("tileSize", st[0]).put("spriteDirections", st[1]).put("animationPatterns", st[7])
-            .put("fps", st[4]).put("screenWidth", width).put("screenHeight", height).put("engineVersion", version)
-            .put("behaviorVersion", shorts[15]).put("moveWidth", st[8]).put("heroHitbox", st[9]).put("moveDirections", st[2])
-            .put("textPadding", st[10]).put("lineSpacing", st[11]).put("choiceSpacing", st[12]).put("moveSpeeds", speeds);
+            .put("fps", st[4]).put("shadows", st[5]).put("screenWidth", width).put("screenHeight", height).put("engineVersion", version)
+            .put("moveWidth", st[8]).put("heroHitbox", st[9]).put("moveDirections", st[2])
+            .put("textPadding", st[10]).put("lineSpacing", st[11]).put("choiceSpacing", st[12]).put("moveSpeeds", speeds)
+            .putOpt("imageScalingMethod", st.length > 18 ? st[18] : null)
+            .put("pictureLayers", st.length > 35 ? st[35] : 0) // 0: the bands of WOLF 2
+            .put("zeroIsSilence", st.length > 39 && st[39] == 0 ? 1 : 0)
+            // Older editors (Naked Order) write 15 values and no behaviour version; readers default it to 10000.
+            .putOpt("behaviorVersion", shorts.length > 15 ? shorts[15] : null);
     }
 
     // ------------------------------------------------------------------ fonts (TrueType/OpenType "name" table)
@@ -532,6 +605,12 @@ final class WolfConverter {
 
     // ------------------------------------------------------------------ whole conversion
 
+    /** `name` in `data`, else in the original Data folder of a game read in place. */
+    static File findIn(File data, File linked, String name) throws IOException, JSONException {
+        try { return find(data, name); }
+        catch (java.io.FileNotFoundException e) { if (linked == null) throw e; return find(linked, name); }
+    }
+
     static File find(File folder, String name) throws IOException, JSONException {
         File exact = new File(folder, name);
         if (exact.exists()) return exact;
@@ -564,23 +643,50 @@ final class WolfConverter {
 
     /** Converts `data` (extracted Data folder) into `out`. gameRoot: folder with Game.exe whose fonts are packaged (may be null). */
     static JSONObject convert(File data, File out, File gameRoot) throws Exception {
+        return convert(data, out, gameRoot, 0);
+    }
+
+    static JSONObject convert(File data, File out, File gameRoot, int player) throws Exception {
+        return convert(data, out, gameRoot, player, null);
+    }
+
+    /** {@code linked}: the original Data folder of a game read in place; `data` (extracted archives) wins on a clash. */
+    static JSONObject convert(File data, File out, File gameRoot, int player, File linked) throws Exception {
         warnings.clear();
         out.mkdirs();
         // Inventory (paths relative to Data, sizes, SHA-256), sorted as the Python converter does.
         List<File> files = new ArrayList<>();
         collect(data, files);
         List<String[]> inv = new ArrayList<>();
-        for (File f : files) inv.add(new String[]{"Data/" + data.toPath().relativize(f.toPath()).toString().replace(File.separatorChar, '/'), f.getPath()});
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (File f : files) {
+            String path = "Data/" + data.toPath().relativize(f.toPath()).toString().replace(File.separatorChar, '/');
+            inv.add(new String[]{path, f.getPath()});
+            seen.add(path.toLowerCase(Locale.ROOT));
+        }
+        if (linked != null) {
+            List<File> original = new ArrayList<>();
+            collect(linked, original);
+            for (File f : original) {
+                String path = "Data/" + linked.toPath().relativize(f.toPath()).toString().replace(File.separatorChar, '/');
+                String low = path.toLowerCase(Locale.ROOT);
+                if (low.endsWith(".wolf") || !seen.add(low)) continue; // archives were extracted into `data`
+                inv.add(new String[]{path, f.getPath()});
+            }
+        }
         inv.sort(Comparator.comparing(x -> x[0]));
         JSONArray inventory = new JSONArray();
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        byte[] block = new byte[1 << 16];
         for (String[] e : inv) {
-            byte[] bytes = Files.readAllBytes(new File(e[1]).toPath()); // as stored (no Pro unprotection)
-            inventory.put(new JSONObject().put("path", e[0]).put("bytes", bytes.length).put("sha256", hex(sha.digest(bytes))));
+            long bytes = digest(new File(e[1]), sha, block); // as stored (no Pro unprotection)
+            inventory.put(new JSONObject().put("path", e[0]).put("bytes", bytes).put("sha256", hex(sha.digest())));
         }
         write(out, "inventory.json", inventory.toString());
-        File basic = find(data, "BasicData"), mapdir = find(data, "MapData");
+        File basic = findIn(data, linked, "BasicData"), mapdir = findIn(data, linked, "MapData");
         codePage = detectCodePage(mapdir, basic);
+        JSONObject config = readGameSettings(read(find(basic, "Game.dat")));
+        int mapPage = legacyMapPage(config, player, codePage, Locale.getDefault());
         File[] mapFiles = mapdir.listFiles((d, n) -> n.toLowerCase(Locale.ROOT).endsWith(".mps"));
         Arrays.sort(mapFiles, Comparator.comparing((File f) -> f.getName().toLowerCase(Locale.ROOT)));
         // maps.json is an index; each map goes to maps/<file>.json ("split"), loaded when the player enters it, so large
@@ -593,7 +699,7 @@ final class WolfConverter {
         for (File m : mapFiles) {
             // Unused broken map files exist in real games and Game.exe only reads a map on entry: keep the error (see).
             try {
-                JSONObject map = readMap(m.getName(), read(m));
+                JSONObject map = readMap(m.getName(), read(m), mapPage);
                 TreeSet<Integer> keys = new TreeSet<>();
                 JSONArray events = map.getJSONArray("events");
                 for (int e = 0; e < events.length(); e++) {
@@ -634,7 +740,6 @@ final class WolfConverter {
             write(out, name + ".json", db.toString());
             if (name.equals("SysDataBase")) system = db;
         }
-        JSONObject config = readGameSettings(read(find(basic, "Game.dat")));
         JSONArray initial = validateStartMap(system, maps);
         config.put("startMap", initial.get(0)).put("startX", initial.get(1)).put("startY", initial.get(2));
         config.put("textCodePage", "wolf3".equals(config.getString("formatFamily")) ? 65001 : codePage);
@@ -683,11 +788,21 @@ final class WolfConverter {
         Arrays.sort(list, Comparator.comparing(File::getName));
         for (File f : list) {
             String n = f.getName().toLowerCase(Locale.ROOT);
-            if (!f.isFile() || !(n.endsWith(".ttf") || n.endsWith(".otf") || n.endsWith(".ttc"))) continue;
-            target.mkdirs();
+            boolean wolfx = n.endsWith(".wolfx");
+            String plain = wolfx ? n.substring(0, n.length() - 6) : n;
+            if (!f.isFile() || !(plain.endsWith(".ttf") || plain.endsWith(".otf") || plain.endsWith(".ttc"))) continue;
             byte[] bytes = read(f);
-            Files.write(new File(target, f.getName()).toPath(), bytes);
-            for (String name : fontNames(bytes)) if (!names.has(name)) names.put(name, f.getName());
+            String file = f.getName();
+            if (wolfx) {
+                // WOLF Pro encrypted font (Guaranteed slippery glistening massage): the default key opens it.
+                bytes = WolfX.decrypt(bytes, "", "", 0);
+                if (bytes == null) continue;
+                file = file.substring(0, file.length() - 6);
+                if (new File(target, file).exists()) continue; // the plain copy wins
+            }
+            target.mkdirs();
+            Files.write(new File(target, file).toPath(), bytes);
+            for (String name : fontNames(bytes)) if (!names.has(name)) names.put(name, file);
         }
         return names;
     }
@@ -695,8 +810,18 @@ final class WolfConverter {
     /** Python's exception class name for the same failure, so both converters write the same error text. */
     private static String pyName(Exception ex) { return "ValueError"; }
 
-    private static void collect(File dir, List<File> out) {
+    /** Feeds a whole file to `sha` block by block (a game's video can be larger than the memory of the phone) and returns its size. */
+    static long digest(File f, MessageDigest sha, byte[] block) throws IOException {
+        long size = 0;
+        try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+            for (int n; (n = in.read(block)) > 0; size += n) sha.update(block, 0, n);
+        }
+        return size;
+    }
+
+    private static void collect(File dir, List<File> out) throws IOException {
         File[] list = dir.listFiles();
+        if (list == null && dir.isDirectory()) throw new IOException("No se pudo leer la carpeta " + dir.getName());
         if (list == null) return;
         for (File f : list) { if (f.isDirectory()) collect(f, out); else out.add(f); }
     }

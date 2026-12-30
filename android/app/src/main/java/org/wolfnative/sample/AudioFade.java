@@ -10,8 +10,25 @@ package org.wolfnative.sample;
  * frame and the old one keeps its volume for that frame. Volumes are percentages.
  */
 final class AudioFade {
+    static float gain(int percent) {
+        // PC BGM captures (two=2.2961 and three=3.691).
+        // Keep command percentages linear until the final MediaPlayer gain.
+        double level = Math.max(0, Math.min(100, percent)) / 100.0;
+        return (float)Math.pow(level, 2.5);
+    }
+    /** Gain without the limit of 100: 2.25 and later amplify (WolfCompatibility.loudSounds). */
+    static float power(int percent) { return percent <= 100 ? gain(percent) : (float) Math.pow(percent / 100.0, 2.5); }
+    /** What balance pan (-255 left. 255 right) leaves of one side: the other one keeps its volume (3.69). */
+    static float side(int pan, boolean left) {
+        int away = left ? pan : -pan;
+        return away <= 0 ? 1 : (float) Math.pow((255 - Math.min(255, away)) / 255.0, 2.5);
+    }
     /** -1: no fade running. */
     int counter = -1, total = 1;
+    /** Volume asked for the current track, before the general volume (Sys100/101); {@link #volume} already has it. */
+    int requested = 100;
+    /** What a change of the general volume multiplies: asking again for the track that plays leaves it (2.22 and 3.69). */
+    int base = 100;
     /** Target volume of the current track, volume the replaced track had, and volume the current track starts from. */
     int volume, oldVolume, startVolume;
     /** Results of the last frame(): volumes to apply (-1: leave as is) and whether the replaced track ends now. */
@@ -34,6 +51,13 @@ final class AudioFade {
     void retune(int newVolume, int fadeFrames) {
         startVolume = volume; oldVolume = volume; volume = newVolume;
         counter = total = Math.max(1, fadeFrames + 1);
+    }
+
+    /** A system variable changes the volume of what plays (2.22 FUN_0043e5f0): over this many frames, or in the fade under way. */
+    void adjust(int newVolume, int frames, boolean restart) {
+        if (frames > 0) startVolume = oldVolume = volume; // the general volume (0 frames) leaves both
+        if (counter < 0 || restart) { total = Math.max(1, frames); counter = frames; }
+        volume = newVolume;
     }
 
     /** No fade: the current track is at its volume and nothing is being replaced (map BGM, loaded games). */

@@ -1,0 +1,224 @@
+// Las DLL que piden los juegos. Las compiladas en el motor se enlazan solas; aqui estan las que se resuelven de otra forma.
+Scripts.execStorage(WolfKiri.base + "huecos.tjs"); // nombres y constantes de las DLL de Windows
+
+// Ya estan dentro del motor
+WolfKiri.incluidos = %[];
+{
+	var l = "wuvorbis wuopus kropus wutcwf wumsadp krmovie krdstheora krflash addfont k2compat gdiplus version varfile krkrz steam_api steam_api64 dmmcloud".split(" ");
+	for (var i = 0; i < l.count; i++) WolfKiri.incluidos[l[i]] = 1;
+}
+WolfKiri.incluidos["menu"] = function
+{
+	if (typeof global.MenuItem == "undefined" || !(global.MenuItem instanceof "Class")) global.MenuItem = _wk_MenuItem;
+	&Window.menu = &_wk_menuDeVentana incontextof null;
+};
+WolfKiri.incluidos["kagparser"] = function { if (typeof global.KAGParser == "undefined") global.KAGParser = _wk_KAGParser; };
+// Las compiladas en el motor, con su nombre exacto: Android distingue mayusculas
+{
+	var l = "KAGParserEx extrans sigcheck json csvParser saveStruct scriptsEx shrinkCopy lineParser getSample expat memfile layerExImage layerExRaster layerExSave layerExBTOA layerExAreaAverage layerExLongExposure extNagano AlphaMovie psdfile minizip".split(" ");
+	for (var i = 0; i < l.count; i++) WolfKiri.incluidos[l[i].toLowerCase()] = l[i] + ".dll";
+}
+// Las que se llaman de otra manera en nuestro motor
+WolfKiri.incluidos["kagparserexb"] = "KAGParserEx.dll";
+WolfKiri.incluidos["extrans2"] = "extrans.dll";
+WolfKiri.incluidos["psd"] = "psdfile.dll";
+// Los mismos nombres de GDI+, dibujados con ThorVG
+WolfKiri.incluidos["layerexdraw"] = function
+{
+	WolfKiri.enlaza("layerExVector.dll");
+	WolfKiri.pone(GdiPlus, %[ addPrivateFont: function(f) { try { System.addFont(f); } catch (e) {} }, getFontList: function { return []; } ]);
+	_wk_ajuste(Layer, "textRenderingHint", 4);
+	WolfKiri.rellena("layerexdraw");
+};
+
+// Varias en una: se enlazan las que tenemos (PackinOne es de los juegos con KAGEX)
+WolfKiri.incluidos["packinone"] = function
+{
+	var l = "csvParser fstat json layerExBTOA layerExImage layerExRaster layerExSave saveStruct scriptsEx shrinkCopy win32dialog windowEx".split(" ");
+	for (var i = 0; i < l.count; i++) Plugins.link(l[i] + ".dll");
+};
+
+WolfKiri.escribeRegistro = function(clave, valor)
+{
+	WolfKiri.registro[clave.toLowerCase()] = valor;
+	(Dictionary.saveStruct incontextof WolfKiri.registro)(WolfKiri.guardaRegistro());
+	return true;
+} incontextof global;
+WolfKiri.incluidos["registory"] = function { System.writeRegValue = WolfKiri.escribeRegistro; };
+
+WolfKiri.incluidos["windowex"] = function
+{
+	WolfKiri.pone(System, %[
+		getCursorPos: function { var w = global.Window.mainWindow, l = w === null ? null : w.primaryLayer; return l === null ? %[x: 0, y: 0] : %[x: l.cursorX, y: l.cursorY]; },
+		getSystemMetrics: function(i) { return i == 0 ? System.screenWidth : i == 1 ? System.screenHeight : 0; },
+		getDoubleClickTime: function { return 500; },
+		isBreathing: function { return false; }
+	]);
+	WolfKiri.pone(Window, %[ bringTo: function { bringToFront(); }, ncHitTest: function { return 1; } ]);
+	WolfKiri.pone(MenuItem, %[ popupEx: function { return 0; } ]);
+	WolfKiri.rellena("windowex");
+};
+
+// Preguntas de Windows: tipo & 15 dice que botones hay; el resultado es el numero del boton
+WolfKiri.incluidos["win32dialog"] = function
+{
+	if (typeof global.WIN32Dialog != "undefined") return;
+	WolfKiri.rellena("win32dialog");
+	WIN32Dialog.messageBox = function(ventana, texto, titulo = "", tipo = 0)
+	{
+		var t = tipo & 15, l = [["OK"], ["OK", "キャンセル"], ["中止", "再試行", "無視"], ["はい", "いいえ", "キャンセル"], ["はい", "いいえ"], ["再試行", "キャンセル"]][t];
+		var r = [[1], [1, 2], [3, 4, 5], [6, 7, 2], [6, 7], [4, 2]][t];
+		if (l === void) l = ["OK"], r = [1];
+		return r[System.choice(titulo, texto, l, l.count - 1)];
+	};
+	WolfKiri.vacias(WIN32Dialog, ["initCommonControlsEx"]);
+};
+
+WolfKiri.incluidos["fstat"] = function
+{
+	WolfKiri.rellena("fstat");
+	WolfKiri.fstat = Storages.fstat, WolfKiri.getTime = Storages.getTime;
+	WolfKiri.fechas = function(d) { if (d !== void && d !== null) { if (d.atime === void) d.atime = d.mtime; if (d.ctime === void) d.ctime = d.mtime; } return d; } incontextof global;
+	Storages.fstat = function(f) { return WolfKiri.fechas(WolfKiri.fstat(f)); };
+	Storages.getTime = function(f) { return WolfKiri.fechas(WolfKiri.getTime(f)); };
+	Storages.getFileAttributes = function(f)
+	{
+		if (Storages.isExistentStorage(f)) return FILE_ATTRIBUTE_ARCHIVE;
+		try { if (Storages.isExistentDirectory(f.substr(f.length - 1) == "/" ? f : f + "/")) return FILE_ATTRIBUTE_DIRECTORY; } catch (e) {}
+		return 0xffffffff;
+	};
+	WolfKiri.borra = Storages.deleteFile;
+	Storages.deleteFile = function(f) { return Storages.isExistentStorage(f) ? WolfKiri.borra(f) : 0; };
+	Storages.getDisplayName = function(f) { return Storages.extractStorageName(f); };
+	Storages.searchPath = function(f) { return Storages.getPlacedPath(f); };
+	Storages.changeDirectory = Storages.setFileAttributes = Storages.resetFileAttributes = Storages.setTime = Storages.setLastModifiedFileTime = function { return true; };
+	Storages.dirlistEx = function(d)
+	{
+		var l = Storages.dirlist(d), r = [];
+		for (var i = 0; i < l.count; i++)
+		{
+			var n = l[i], carpeta = n.substr(n.length - 1) == "/", x = %[];
+			if (carpeta) n = n.substr(0, n.length - 1);
+			else { try { x = Storages.fstat(d + n); } catch (e) {} }
+			x.name = n, x.attrib = carpeta ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_ARCHIVE;
+			if (carpeta) x.size = 0;
+			r.add(x);
+		}
+		return r;
+	};
+};
+WolfKiri.incluidos["dirlist"] = function { global.getDirList = function(d) { return Storages.dirlist(d); }; };
+
+// Sin red: la peticion termina con estado 0, como cuando no hay conexion
+WolfKiri.incluidos["httprequest"] = function
+{
+	if (typeof global.HttpRequest != "undefined") return;
+	Scripts.exec(@"class HttpRequest
+	{
+		var readyState = 0, status = 0, statusText = '', response = '', responseData = void, contentLength = 0, contentType = '', contentTypeEncoding = '';
+		function HttpRequest(w, cert, agent) {}
+		function finalize() {}
+		function open(m, u, a, b) { readyState = 1; }
+		function setRequestHeader(n, v) {}
+		function send(d) { readyState = 4; if (typeof this.onReadyStateChange != 'undefined') this.onReadyStateChange(readyState); }
+		function sendStorage(d) { send(); }
+		function abort() { readyState = 0; }
+		function getAllResponseHeaders() { return %[]; }
+		function getResponseHeader(n) { return ''; }
+		function getResponseText(e) { return ''; }
+	}");
+	WolfKiri.rellena("httprequest");
+};
+WolfKiri.incluidos["gamepad"] = function
+{
+	if (typeof global.GamepadPort == "undefined") Scripts.exec("class GamepadPort { var count = 0; function GamepadPort() {} function finalize() {} function initialize() {} function getController(i) { return null; } }");
+};
+WolfKiri.incluidos["getlangname"] = function
+{
+	WolfKiri.pone(System, %[ getCurrentUILangName: function { return "ja-JP"; }, getCurrentLocaleName: function { return "ja-JP"; }, getUserDefaultLCID: function { return 0x411; }, getSystemDefaultLCID: function { return 0x411; } ]);
+};
+
+// El descifrado de los paquetes lo hace el motor con la regla que detecta la app
+WolfKiri.incluidos["xp3dec"] = function {};
+// Steam y tiendas: ni logros ni nube
+WolfKiri.incluidos["drawdeviceforsteam"] = function { WolfKiri.dibujo(global, "DrawDeviceForSteam"); };
+WolfKiri.incluidos["steamdrawdevice"] = function { WolfKiri.dibujo(global, "SteamDrawDevice"); };
+WolfKiri.incluidos["krkrsteam"] = function
+{
+	if (typeof global.Steam != "undefined") return;
+	Scripts.exec(@"class Steam { function Steam() {} } class CFBFSteam { function CFBFSteam() {} }");
+	var l = [Steam, CFBFSteam];
+	for (var i = 0; i < l.count; i++) WolfKiri.pone(l[i], %[
+		initialized: false, cloudEnabled: false, currentGameLanguage: "japanese", steamLanguage: "japanese", currentBetaName: "", achievementsCount: 0, triggerScreenshot: void, hookScreenshots: false,
+		init: function { return false; }, initialize: function { return false; }, requestInitialize: function { return false; }, getLanguage: function { return "japanese"; },
+		getAchievement: function { return false; }, setAchievement: function { return true; }, clearAchievement: function { return true; }, storeStats: function { return true; }, requestCurrentStats: function { return true; },
+		getCloudQuota: function { return void; }, getCloudFileCount: function { return 0; }, getCloudFileInfo: function { return void; }, deleteCloudFile: function { return false; }, copyCloudFile: function { return false; },
+		isSubscribedApp: function { return false; }, isDlcInstalled: function { return false; }, getDLCCount: function { return 0; }, getDLCData: function { return void; }, writeScreenshot: function {}, showOverlay: function {}
+	]);
+};
+
+// Solo sus nombres
+{
+	var a = []; a.assign(WolfKiri.hueco);
+	for (var i = 0; i < a.count; i += 2) if (WolfKiri.incluidos[a[i]] === void) WolfKiri.incluidos[a[i]] = a[i + 1];
+	WolfKiri.incluidos["shellexecute"] = function
+	{
+		WolfKiri.rellena("shellexecute");
+		Window.shellExecute = WolfKiri.noAbre;
+		System.commandExecute = function { return %[ status: "error", exitcode: -1, stdout: [] ]; };
+	};
+	WolfKiri.incluidos["systemex"] = function { WolfKiri.rellena("systemex"); System.writeRegValue = WolfKiri.escribeRegistro; };
+}
+
+// El juego traia esa DLL? Las copias hechas con una version anterior de Wolfrium no guardaban ninguna.
+WolfKiri.trae = function(nombre)
+{
+	var l = ["", "plugin/", "system/"], alguna = false;
+	for (var i = 0; i < l.count; i++)
+	{
+		if (Storages.isExistentStorage(System.exePath + l[i] + nombre)) return true;
+		try { var d = Storages.dirlist(System.exePath + l[i]); for (var k = 0; k < d.count; k++) if (/\.(dll|tpm)$/i.test(d[k])) alguna = true; } catch (e) {}
+	}
+	return !alguna;
+} incontextof global;
+WolfKiri.puestos = %[];
+WolfKiri.enlaza = Plugins.link;
+Plugins.link = function(nombre)
+{
+	var n = Storages.extractStorageName(nombre).toLowerCase(), c = Storages.chopStorageExt(n), que = WolfKiri.incluidos[c];
+	if (WolfKiri.puestos[c]) return;
+	if (que === void)
+	{
+		try { WolfKiri.enlaza(...); }
+		catch (e)
+		{
+			// Si el juego traia la DLL, sigue sin ella: el aviso dice cual falta si luego la necesita
+			if (!WolfKiri.trae(n)) throw e;
+			Debug.message("Wolfrium: este motor no tiene el plugin " + n);
+		}
+	}
+	else if (typeof que == "String") WolfKiri.enlaza(que);
+	else if (typeof que == "Object") (que incontextof global)();
+	WolfKiri.puestos[c] = 1;
+} incontextof Plugins;
+WolfKiri.desenlaza = Plugins.unlink;
+Plugins.unlink = function(nombre)
+{
+	var c = Storages.chopStorageExt(Storages.extractStorageName(nombre).toLowerCase());
+	if (WolfKiri.incluidos[c] !== void) return true;
+	WolfKiri.puestos[c] = 0;
+	try { return WolfKiri.desenlaza(...); } catch (e) { return false; }
+} incontextof Plugins;
+
+// Kirikiri carga solo, antes de empezar, los .tpm que haya junto al .exe, en system/ y en plugin/, por orden alfabetico
+{
+	var l = ["", "system/", "plugin/"], t = [];
+	for (var i = 0; i < l.count; i++)
+	{
+		var d = [];
+		try { d = Storages.dirlist(System.exePath + l[i]); } catch (e) {}
+		for (var k = 0; k < d.count; k++) if (/\.tpm$/i.test(d[k])) t.add(d[k]);
+	}
+	t.sort("a");
+	for (var i = 0; i < t.count; i++) try { Plugins.link(t[i]); } catch (e) { Debug.message("Wolfrium: " + t[i] + ": " + e.message); }
+}

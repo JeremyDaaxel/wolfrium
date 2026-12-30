@@ -1,0 +1,19 @@
+diff --git a/vcpkg.json b/vcpkg.json
+index a95a7a2..a9c59dd 100644
+--- a/vcpkg.json
++++ b/vcpkg.json
+@@ -2,6 +2,13 @@
+   "name": "minizip",
+   "version": "0.0.1",
+   "dependencies": [
+-    "minizip-ng"
++    {
++      "name": "minizip-ng",
++      "default-features": false,
++      "features": [
++        "zlib",
++        "pkcrypt"
++      ]
++    }
+   ]
+ }

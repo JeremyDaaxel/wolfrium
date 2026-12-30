@@ -1,0 +1,436 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2336105..6e9ad76 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,86 +1,86 @@
+-cmake_minimum_required(VERSION 3.16)
+-if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+-    add_compile_options("$<$<AND:$<C_COMPILER_ID:MSVC>,$<COMPILE_LANGUAGE:C>>:/utf-8>")
+-    add_compile_options("$<$<AND:$<CXX_COMPILER_ID:MSVC>,$<COMPILE_LANGUAGE:CXX>>:/utf-8>")
+-    add_compile_options("$<$<AND:$<CXX_COMPILER_ID:MSVC>,$<COMPILE_LANGUAGE:CXX>>:/Zc:__cplusplus>")
+-    project(dummy)
+-endif()
+-
+-
+-set(TPSTUB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../tp_stub CACHE PATH "Path to tp_stub directory")
+-include(${TPSTUB_DIR}/krkrz.cmake)
+-
+-# ThorVG: 親プロジェクトが既に thorvg ターゲットを提供していればそれを使う。
+-# (krkrz_dev umbrella では他のサブが先に作る場合がある)。
+-if(NOT TARGET thorvg)
+-    # ThorVG configuration - static library, SW engine only
+-    # option(NAME "description" DEFAULT) の引数順なので、2 つ引数で書くと
+-    # 第 2 引数が description、デフォルトは OFF になる。明示的に
+-    # set(... CACHE BOOL ... FORCE) で書いて事故防止。
+-    set(TVG_BUILD_SHARED OFF CACHE BOOL "Build shared library" FORCE)
+-    set(TVG_THREADS      ON  CACHE BOOL "Enable multi-threading task scheduler" FORCE)
+-    set(TVG_PARTIAL      ON  CACHE BOOL "Enable Partial Rendering" FORCE)
+-    set(TVG_SIMD         ON  CACHE BOOL "Enable CPU Vectorization (SIMD)" FORCE)
+-    set(TVG_LOG          OFF CACHE BOOL "Enable log message" FORCE)
+-    set(TVG_FILE_IO      OFF CACHE BOOL "Enable File IO calls" FORCE)
+-
+-    # Enable SW engine only
+-    set(TVG_ENGINE_SW    ON  CACHE BOOL "Enable Software Rasterizer Engine" FORCE)
+-    set(TVG_ENGINE_GL    OFF CACHE BOOL "Enable OpenGL Rasterizer Engine" FORCE)
+-    set(TVG_ENGINE_WG    OFF CACHE BOOL "Enable WebGPU Rasterizer Engine" FORCE)
+-
+-    # Loaders - enable what we need
+-    set(TVG_LOADER_SVG    ON  CACHE BOOL "Enable SVG Loader" FORCE)
+-    set(TVG_LOADER_PNG    ON  CACHE BOOL "Enable PNG Loader" FORCE)
+-    set(TVG_LOADER_JPG    ON  CACHE BOOL "Enable JPG Loader" FORCE)
+-    set(TVG_LOADER_LOTTIE ON  CACHE BOOL "Enable Lottie Loader" FORCE)
+-    set(TVG_LOADER_TTF    OFF CACHE BOOL "Enable TTF Loader" FORCE)
+-    # ホスト (krkrz) が glyphware を持つ場合はブリッジローダ (GW) を使い、
+-    # thorvg 内蔵の FreeType+HarfBuzz スタックを外す (ブリッジは本体側が注入)。
+-    # 単体ビルド等 glyphware 無し環境は従来どおり FT ローダ。
+-    if(KRKRZ_USE_GLYPHWARE)
+-        set(TVG_LOADER_FT OFF CACHE BOOL "Disable in-tree FT+HarfBuzz text loader" FORCE)
+-        set(TVG_LOADER_GW ON  CACHE BOOL "Enable host-bridge (glyphware) text loader" FORCE)
+-    else()
+-        set(TVG_LOADER_FT ON  CACHE BOOL "Enable FT+HarfBuzz multilingual text loader" FORCE)
+-        set(TVG_LOADER_GW OFF CACHE BOOL "Disable host-bridge text loader" FORCE)
+-    endif()
+-    set(TVG_LOADER_WEBP   OFF CACHE BOOL "Enable WebP Loader" FORCE)
+-
+-    # Disable savers and tools
+-    set(TVG_SAVER_GIF        OFF CACHE BOOL "Enable GIF Saver" FORCE)
+-    set(TVG_TOOL_SVG2PNG     OFF CACHE BOOL "Build svg2png tool" FORCE)
+-    set(TVG_TOOL_LOTTIE2GIF  OFF CACHE BOOL "Build lottie2gif tool" FORCE)
+-
+-    # Disable bindings and tests
+-    set(TVG_BINDINGS_CAPI    OFF CACHE BOOL "Enable C API bindings" FORCE)
+-    set(TVG_BUILD_TESTS      OFF CACHE BOOL "Build unit tests" FORCE)
+-
+-    # Add ThorVG subdirectory
+-    add_subdirectory(thorvg EXCLUDE_FROM_ALL)
+-endif()
+-
+-krkrz_plugin(layerExVector
+-    NCBIND
+-    SOURCES
+-        LayerExDraw.cpp
+-        LicensesGen.cpp
+-        main.cpp
+-    LIBRARIES
+-        thorvg
+-)
+-
+-# gw テキストローダ使用時はブリッジ注入コード (initThorvg) を有効化
+-if(TVG_LOADER_GW)
+-    target_compile_definitions(layerExVector PRIVATE LAYEREXVECTOR_TVG_GW=1)
+-endif()
+-
+-# Lottie ローダが有効なときだけ、 Lottie 専用の同梱物 (JerryScript / RapidJSON)
+-# のライセンスを登録する。 OFF のときはソースが 1 本もコンパイルされないので
+-# 一覧に出さない (licenses/manifest.json の "when" と対応)。
+-if(TVG_LOADER_LOTTIE)
+-    target_compile_definitions(layerExVector PRIVATE TVP_LICENSE_WITH_LOTTIE=1)
+-    # 本体の install がライセンス文を書き出すかどうかの判定に使う
+-    # (target のコンパイル定義は外から見えないため、 GLOBAL へも出しておく)。
+-    set_property(GLOBAL APPEND PROPERTY KRKRZ_LICENSE_ACTIVE_MACROS TVP_LICENSE_WITH_LOTTIE)
+-endif()
++cmake_minimum_required(VERSION 3.16)
++if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
++    add_compile_options("$<$<AND:$<C_COMPILER_ID:MSVC>,$<COMPILE_LANGUAGE:C>>:/utf-8>")
++    add_compile_options("$<$<AND:$<CXX_COMPILER_ID:MSVC>,$<COMPILE_LANGUAGE:CXX>>:/utf-8>")
++    add_compile_options("$<$<AND:$<CXX_COMPILER_ID:MSVC>,$<COMPILE_LANGUAGE:CXX>>:/Zc:__cplusplus>")
++    project(dummy)
++endif()
++
++
++set(TPSTUB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../tp_stub CACHE PATH "Path to tp_stub directory")
++include(${TPSTUB_DIR}/krkrz.cmake)
++
++# ThorVG: 親プロジェクトが既に thorvg ターゲットを提供していればそれを使う。
++# (krkrz_dev umbrella では他のサブが先に作る場合がある)。
++if(NOT TARGET thorvg)
++    # ThorVG configuration - static library, SW engine only
++    # option(NAME "description" DEFAULT) の引数順なので、2 つ引数で書くと
++    # 第 2 引数が description、デフォルトは OFF になる。明示的に
++    # set(... CACHE BOOL ... FORCE) で書いて事故防止。
++    set(TVG_BUILD_SHARED OFF CACHE BOOL "Build shared library" FORCE)
++    set(TVG_THREADS      ON  CACHE BOOL "Enable multi-threading task scheduler" FORCE)
++    set(TVG_PARTIAL      ON  CACHE BOOL "Enable Partial Rendering" FORCE)
++    set(TVG_SIMD         ON  CACHE BOOL "Enable CPU Vectorization (SIMD)" FORCE)
++    set(TVG_LOG          OFF CACHE BOOL "Enable log message" FORCE)
++    set(TVG_FILE_IO      OFF CACHE BOOL "Enable File IO calls" FORCE)
++
++    # Enable SW engine only
++    set(TVG_ENGINE_SW    ON  CACHE BOOL "Enable Software Rasterizer Engine" FORCE)
++    set(TVG_ENGINE_GL    OFF CACHE BOOL "Enable OpenGL Rasterizer Engine" FORCE)
++    set(TVG_ENGINE_WG    OFF CACHE BOOL "Enable WebGPU Rasterizer Engine" FORCE)
++
++    # Loaders - enable what we need
++    set(TVG_LOADER_SVG    ON  CACHE BOOL "Enable SVG Loader" FORCE)
++    set(TVG_LOADER_PNG    ON  CACHE BOOL "Enable PNG Loader" FORCE)
++    set(TVG_LOADER_JPG    ON  CACHE BOOL "Enable JPG Loader" FORCE)
++    set(TVG_LOADER_LOTTIE OFF CACHE BOOL "Enable Lottie Loader" FORCE)
++    set(TVG_LOADER_TTF    OFF CACHE BOOL "Enable TTF Loader" FORCE)
++    # ホスト (krkrz) が glyphware を持つ場合はブリッジローダ (GW) を使い、
++    # thorvg 内蔵の FreeType+HarfBuzz スタックを外す (ブリッジは本体側が注入)。
++    # 単体ビルド等 glyphware 無し環境は従来どおり FT ローダ。
++    if(KRKRZ_USE_GLYPHWARE)
++        set(TVG_LOADER_FT OFF CACHE BOOL "Disable in-tree FT+HarfBuzz text loader" FORCE)
++        set(TVG_LOADER_GW ON  CACHE BOOL "Enable host-bridge (glyphware) text loader" FORCE)
++    else()
++        set(TVG_LOADER_FT ON  CACHE BOOL "Enable FT+HarfBuzz multilingual text loader" FORCE)
++        set(TVG_LOADER_GW OFF CACHE BOOL "Disable host-bridge text loader" FORCE)
++    endif()
++    set(TVG_LOADER_WEBP   OFF CACHE BOOL "Enable WebP Loader" FORCE)
++
++    # Disable savers and tools
++    set(TVG_SAVER_GIF        OFF CACHE BOOL "Enable GIF Saver" FORCE)
++    set(TVG_TOOL_SVG2PNG     OFF CACHE BOOL "Build svg2png tool" FORCE)
++    set(TVG_TOOL_LOTTIE2GIF  OFF CACHE BOOL "Build lottie2gif tool" FORCE)
++
++    # Disable bindings and tests
++    set(TVG_BINDINGS_CAPI    OFF CACHE BOOL "Enable C API bindings" FORCE)
++    set(TVG_BUILD_TESTS      OFF CACHE BOOL "Build unit tests" FORCE)
++
++    # Add ThorVG subdirectory
++    add_subdirectory(thorvg EXCLUDE_FROM_ALL)
++endif()
++
++krkrz_plugin(layerExVector
++    NCBIND
++    SOURCES
++        LayerExDraw.cpp
++        LicensesGen.cpp
++        main.cpp
++    LIBRARIES
++        thorvg
++)
++
++# gw テキストローダ使用時はブリッジ注入コード (initThorvg) を有効化
++if(TVG_LOADER_GW)
++    target_compile_definitions(layerExVector PRIVATE LAYEREXVECTOR_TVG_GW=1)
++endif()
++
++# Lottie ローダが有効なときだけ、 Lottie 専用の同梱物 (JerryScript / RapidJSON)
++# のライセンスを登録する。 OFF のときはソースが 1 本もコンパイルされないので
++# 一覧に出さない (licenses/manifest.json の "when" と対応)。
++if(TVG_LOADER_LOTTIE)
++    target_compile_definitions(layerExVector PRIVATE TVP_LICENSE_WITH_LOTTIE=1)
++    # 本体の install がライセンス文を書き出すかどうかの判定に使う
++    # (target のコンパイル定義は外から見えないため、 GLOBAL へも出しておく)。
++    set_property(GLOBAL APPEND PROPERTY KRKRZ_LICENSE_ACTIVE_MACROS TVP_LICENSE_WITH_LOTTIE)
++endif()
+diff --git a/LayerExDraw.cpp b/LayerExDraw.cpp
+index b983602..d77f5b6 100644
+--- a/LayerExDraw.cpp
++++ b/LayerExDraw.cpp
+@@ -818,12 +818,12 @@ void Appearance::addPen(tTJSVariant colorOrBrush, tTJSVariant widthOrOption, REA
+ // --------------------------------------------------------
+ 
+ FontInfo::FontInfo()
+-    : fontSize(12.0f), italic(0), letterSpacing(1.0f), lineSpacing(1.0f)
++    : fontSize(12.0f), italic(0), bold(false), letterSpacing(1.0f), lineSpacing(1.0f)
+ {
+ }
+ 
+ FontInfo::FontInfo(const tjs_char *family, REAL size)
+-    : fontSize(size), italic(0), letterSpacing(1.0f), lineSpacing(1.0f)
++    : fontSize(size), italic(0), bold(false), letterSpacing(1.0f), lineSpacing(1.0f)
+ {
+     if (family) {
+         fontFamily = family;
+@@ -834,6 +834,7 @@ FontInfo::FontInfo(const FontInfo &orig)
+     : fontFamily(orig.fontFamily),
+       fontSize(orig.fontSize),
+       italic(orig.italic),
++      bold(orig.bold),
+       letterSpacing(orig.letterSpacing),
+       lineSpacing(orig.lineSpacing)
+ {
+@@ -2194,11 +2195,85 @@ bool GdiPlus::unloadFont(const tjs_char *name)
+ // 文字列描画
+ // --------------------------------------------------------
+ 
++// Wolfrium: los tipos de letra se piden por su nombre, como en GDI+. El motor busca el suyo; si no lo tiene
++// (casi siempre es uno de Windows), se usa el tipo de letra por defecto del motor.
++static bool wolfHasFont(const std::string &name)
++{
++    if (name.empty()) return false;
++    tvg::Text *t = tvg::Text::gen();
++    if (!t) return false;
++    bool ok = t->font(name.c_str()) == tvg::Result::Success;
++    if (!ok) ok = tvg::Text::load(name.c_str()) == tvg::Result::Success && t->font(name.c_str()) == tvg::Result::Success;
++    tvg::Paint::rel(t);
++    return ok;
++}
++static std::string wolfFont(const std::string &name)
++{
++    if (wolfHasFont(name)) return name;
++    tTJSVariant v;
++    TVPExecuteExpression(TJS_W("Font.defaultFaceName"), &v);
++    std::string d = wcharToUtf8(ttstr(v).c_str());
++    return wolfHasFont(d) ? d : name;
++}
++
++// Medidas de texto de GDI+ (comprobadas con el layerExDraw.dll original): el tamano va en pixeles, los avances llevan
++// un 3 % de mas, hay 1/6 de margen a cada lado y 1/8 de la altura debajo.
++static tvg::Text *wolfText(const FontInfo *font, const std::string &name, const char *utf8, REAL size, REAL italic, REAL letter, REAL line)
++{
++    tvg::Text *t = tvg::Text::gen();
++    if (!t) return nullptr;
++    t->font(name.c_str());
++    t->size(size * 0.75f);
++    t->text(utf8);
++    if (italic > 0) t->italic(italic);
++    t->spacing(letter * 1.03f, line * 1.03f);
++    return t;
++}
++static bool wolfMeasure(const FontInfo *font, const std::string &name, const std::string &utf8, REAL size, tvg::TextMetrics &m, REAL &width, int &lines)
++{
++    width = 0; lines = 1;
++    tvg::Text *t = wolfText(font, name, utf8.c_str(), size, 0, 1, 1);
++    if (!t) return false;
++    const bool ok = t->metrics(m) == tvg::Result::Success;
++    REAL w = 0;
++    for (size_t i = 0; ok && i < utf8.size();) {
++        size_t n = 1;
++        const unsigned char c = (unsigned char)utf8[i];
++        if (c >= 0xf0) n = 4; else if (c >= 0xe0) n = 3; else if (c >= 0xc0) n = 2;
++        if (c == '\n') { lines++; if (w > width) width = w; w = 0; }
++        else if (c != '\r') {
++            tvg::GlyphMetrics g{};
++            if (t->metrics(utf8.substr(i, n).c_str(), g) == tvg::Result::Success) w += g.advance;
++        }
++        i += n;
++    }
++    if (w > width) width = w;
++    width *= 1.03f;
++    tvg::Paint::rel(t);
++    return ok;
++}
++REAL FontInfo::getAscent()      { tvg::TextMetrics m{}; REAL w; int l; return wolfMeasure(this, wolfFont(wcharToUtf8(fontFamily.c_str())), "H", fontSize, m, w, l) ? floorf(m.ascent) : 0; }
++REAL FontInfo::getDescent()     { tvg::TextMetrics m{}; REAL w; int l; return wolfMeasure(this, wolfFont(wcharToUtf8(fontFamily.c_str())), "H", fontSize, m, w, l) ? ceilf(fabsf(m.descent)) : 0; }
++REAL FontInfo::getLineHeight()  { tvg::TextMetrics m{}; REAL w; int l; return wolfMeasure(this, wolfFont(wcharToUtf8(fontFamily.c_str())), "H", fontSize, m, w, l) ? floorf(m.advance) : 0; }
++
++RectF LayerExDraw::measureString(const FontInfo *font, const tjs_char *text)
++{
++    tvg::TextMetrics m{}; REAL w; int l;
++    if (!font || !text || !wolfMeasure(font, wolfFont(wcharToUtf8(font->fontFamily.c_str())), wcharToUtf8(text), font->fontSize, m, w, l)) return RectF();
++    return RectF(0, 0, w * font->letterSpacing + font->fontSize / 3, m.ascent + fabsf(m.descent) + (l - 1) * m.advance * 1.03f * font->lineSpacing + font->fontSize / 8);
++}
++RectF LayerExDraw::measureStringInternal(const FontInfo *font, const tjs_char *text)
++{
++    tvg::TextMetrics m{}; REAL w; int l;
++    if (!font || !text || !wolfMeasure(font, wolfFont(wcharToUtf8(font->fontFamily.c_str())), wcharToUtf8(text), font->fontSize, m, w, l)) return RectF();
++    return RectF(roundf(font->fontSize / 6), 0, roundf(w), floorf(m.advance + (l - 1) * m.advance * 1.03f));
++}
++
+ RectF LayerExDraw::drawString(const FontInfo *font, const Appearance *app, REAL x, REAL y, const tjs_char *text)
+ {
+     if (!canvas || !font || !text || !app) return RectF();
+ 
+-    std::string fontName = wcharToUtf8(font->fontFamily.c_str());
++    std::string fontName = wolfFont(wcharToUtf8(font->fontFamily.c_str()));
+     std::string textUtf8 = wcharToUtf8(text);
+ 
+     RectF totalBounds;
+@@ -2208,27 +2283,14 @@ RectF LayerExDraw::drawString(const FontInfo *font, const Appearance *app, REAL
+     for (size_t i = 0; i < app->drawInfos.size(); i++) {
+         const Appearance::DrawInfo& info = app->drawInfos[i];
+ 
+-        // Text オブジェクトを生成
+-        tvg::Text* textObj = tvg::Text::gen();
++        tvg::Text* textObj = wolfText(font, fontName, textUtf8.c_str(), font->fontSize, font->italic, font->letterSpacing, font->lineSpacing);
+         if (!textObj) continue;
+-
+-        // フォントとサイズを設定
+-        textObj->font(fontName.c_str());
+-        textObj->size(font->fontSize);
+-
+-        // テキストを設定
+-        textObj->text(textUtf8.c_str());
+-
+-        // テキストパラメータを設定
+-        if (font->italic > 0) {
+-            textObj->italic(font->italic);
+-        }
+-        textObj->spacing(font->letterSpacing, font->lineSpacing);
++        const REAL bold = font->bold ? font->fontSize * 0.04f : 0; // negrita: se engorda el trazo
+ 
+         // ストロークまたはフィルを設定
+         if (info.type == 0) {
+             // ストローク
+-            textObj->outline(info.strokeWidth, info.strokeR, info.strokeG, info.strokeB);
++            textObj->outline(info.strokeWidth + bold, info.strokeR, info.strokeG, info.strokeB);
+             textObj->fill(0, 0, 0); // 塗りつぶしなし
+         } else {
+             // フィル
+@@ -2251,12 +2313,13 @@ RectF LayerExDraw::drawString(const FontInfo *font, const Appearance *app, REAL
+                 textObj->fill(grad);
+             } else {
+                 textObj->fill(info.fillR, info.fillG, info.fillB);
++                if (bold > 0) textObj->outline(bold, info.fillR, info.fillG, info.fillB);
+             }
+         }
+ 
+         // トランスフォームを適用
+         Matrix transform;
+-        transform.Translate(x + info.ox, y + info.oy);
++        transform.Translate(x + info.ox + font->fontSize / 6, y + info.oy);
+         transform.Multiply(&calcTransform, MatrixOrderPrepend);
+ 
+         tvg::Matrix tm;
+@@ -2292,14 +2355,16 @@ RectF LayerExDraw::drawString(const FontInfo *font, const Appearance *app, REAL
+     canvas->sync();
+ 
+     updateRect(totalBounds);
+-    return totalBounds;
++    RectF r = measureString(font, text);
++    r = RectF(r.X + x, r.Y + y, r.Width, r.Height);
++    return r;
+ }
+ 
+ RectF LayerExDraw::drawStringArea(const FontInfo *font, const Appearance *app, REAL x, REAL y, REAL w, REAL h, REAL alignX, REAL alignY, int wrap, const tjs_char *text)
+ {
+     if (!canvas || !font || !text || !app) return RectF();
+ 
+-    std::string fontName = wcharToUtf8(font->fontFamily.c_str());
++    std::string fontName = wolfFont(wcharToUtf8(font->fontFamily.c_str()));
+     std::string textUtf8 = wcharToUtf8(text);
+ 
+     RectF totalBounds;
+diff --git a/LayerExDraw.hpp b/LayerExDraw.hpp
+index 8c28697..1fd4e1c 100644
+--- a/LayerExDraw.hpp
++++ b/LayerExDraw.hpp
+@@ -425,6 +425,7 @@ protected:
+     ttstr fontFamily;           // フォントファミリー名
+     REAL fontSize;              // フォントサイズ
+     REAL italic;                // イタリック傾斜 (0=なし, 0.18=標準)
++    bool bold;                  // Wolfrium
+     REAL letterSpacing;         // 文字間隔スケール (1.0=標準)
+     REAL lineSpacing;           // 行間隔スケール (1.0=標準)
+ 
+@@ -454,6 +455,13 @@ public:
+     
+     void setLineSpacing(REAL spacing) { this->lineSpacing = spacing; }
+     REAL getLineSpacing() { return lineSpacing; }
++
++    // Wolfrium: los nombres del layerExDraw.dll de Kirikiri 2
++    int getStyle() { return (bold ? 1 : 0) | (italic > 0 ? 2 : 0); }
++    void setStyle(int s) { bold = (s & 1) != 0; italic = (s & 2) ? 0.2f : 0; }
++    REAL getAscent();
++    REAL getDescent();
++    REAL getLineHeight();
+ };
+ 
+ /**
+@@ -919,6 +927,8 @@ public:
+ 	 * @param text 描画テキスト
+ 	 * @return 更新領域情報
+ 	 */
++	RectF measureString(const FontInfo *font, const tjs_char *text);
++	RectF measureStringInternal(const FontInfo *font, const tjs_char *text);
+ 	RectF drawString(const FontInfo *font, const Appearance *app, REAL x, REAL y, const tjs_char *text);
+ 
+ 	/**
+diff --git a/main.cpp b/main.cpp
+index 112473f..4dfcef9 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -355,13 +355,28 @@ NCB_REGISTER_SUBCLASS(Appearance) {
+ 	RawCallback(TJS_W("addPen"), Appearance_addPen, 0);
+ };
+ 
++// Wolfrium: Font(nombre, tamano, estilo = 0), como el layerExDraw.dll de Kirikiri 2
++static tjs_error FontInfo_factory(FontInfo **result, tjs_int n, tTJSVariant **p, iTJSDispatch2 *) {
++	if (n < 2) return TJS_E_BADPARAMCOUNT;
++	ttstr name(*p[0]);
++	FontInfo *f = new FontInfo(name.c_str(), (REAL)(tjs_real)*p[1]);
++	if (n >= 3 && p[2]->Type() != tvtVoid) f->setStyle((int)(tjs_int)*p[2]);
++	*result = f;
++	return TJS_S_OK;
++}
+ NCB_REGISTER_SUBCLASS(FontInfo) {
+-	NCB_CONSTRUCTOR((const tjs_char *, REAL));
++	Factory(&FontInfo_factory);
++	NCB_PROPERTY(familyName, getFontFamily, setFontFamily);
++	NCB_PROPERTY(emSize, getFontSize, setFontSize);
++	NCB_PROPERTY(style, getStyle, setStyle);
++	NCB_PROPERTY_RO(ascent, getAscent);
++	NCB_PROPERTY_RO(descent, getDescent);
++	NCB_PROPERTY_RO(lineSpacing, getLineHeight);
+ 	NCB_PROPERTY(fontFamily, getFontFamily, setFontFamily);
+ 	NCB_PROPERTY(fontSize, getFontSize, setFontSize);
+ 	NCB_PROPERTY(italic, getItalic, setItalic);
+ 	NCB_PROPERTY(letterSpacing, getLetterSpacing, setLetterSpacing);
+-	NCB_PROPERTY(lineSpacing, getLineSpacing, setLineSpacing);
++	NCB_PROPERTY(lineSpacingScale, getLineSpacing, setLineSpacing);
+ };
+ 
+ NCB_REGISTER_SUBCLASS(Path) {
+@@ -687,6 +702,9 @@ NCB_ATTACH_CLASS_WITH_HOOK(LayerExDraw, Layer) {
+ 	NCB_METHOD(drawRectangle);
+ 	NCB_METHOD(drawRectangles);
+ 	NCB_METHOD(drawString);
++	NCB_METHOD(measureString);
++	NCB_METHOD(measureStringInternal);
++	Method(TJS_W("drawPathString"), &Class::drawString);
+ 	NCB_METHOD(drawStringArea);
+ 
+ 	NCB_METHOD(drawImage);

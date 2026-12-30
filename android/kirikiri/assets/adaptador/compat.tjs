@@ -1,0 +1,151 @@
+// Lo que Kirikiri 2 tenia y este motor no. Cada pieza se pone solo si falta.
+if (typeof global.MenuItem == "undefined") Scripts.execStorage(WolfKiri.base + "menu.tjs");
+if (typeof global.KAGParser == "undefined") Plugins.link("KAGParserEx.dll");
+// Algunos juegos las borran antes de enlazar menu.dll o KAGParser.dll: plugins.tjs las vuelve a poner
+global._wk_MenuItem = global.MenuItem;
+global._wk_KAGParser = global.KAGParser;
+
+// Los dispositivos de dibujo de Kirikiri 2 y de Steam: el juego los crea y los consulta, pero dibuja siempre el del motor
+class _wk_Dibujo
+{
+	var drawer = 0, preferredDrawer = 0, interface = 0;
+	function _wk_Dibujo() {}
+	function finalize() {}
+	function recreate() {}
+	function getScreenSize() {}
+	function setTargetScreen() {}
+}
+WolfKiri.dibujo = function(donde, nombre)
+{
+	if (typeof donde[nombre] != "undefined") return;
+	Scripts.exec(@"class ${nombre} extends _wk_Dibujo { function ${nombre}() { super._wk_Dibujo(); } }");
+	donde[nombre] = global[nombre];
+	WolfKiri.pone(donde[nombre], %[ dtNone: 0, dtDrawDib: 1, dtDBGDI: 2, dtDBDD: 3, dtDBD3D: 4 ]);
+} incontextof global;
+WolfKiri.dibujo(Window, "PassThroughDrawDevice");
+WolfKiri.dibujo(Window, "BasicDrawDevice");
+&global._wk_nativo = &Window.drawDevice;
+property _wk_drawDevice
+{
+	getter
+	{
+		if (typeof this._wk_dibuja == "undefined") this._wk_dibuja = new global.Window.PassThroughDrawDevice();
+		return this._wk_dibuja;
+	}
+	setter(v)
+	{
+		this._wk_dibuja = v;
+		if (typeof v == "Object" && v !== null && v.interface) *(&global._wk_nativo incontextof this) = v;
+	}
+}
+&Window.drawDevice = &_wk_drawDevice incontextof null;
+
+// Musica MIDI y de CD: no suenan, pero el juego puede crearlas y consultarlas.
+{
+	var mudas = ["MIDISoundBuffer", "CDDASoundBuffer"];
+	for (var i = 0; i < mudas.count; i++)
+	{
+		if (typeof global[mudas[i]] != "undefined") continue;
+		Scripts.exec(@"class ${mudas[i]}
+		{
+			var status = 'unload', volume = 100000, volume2 = 100000, looping = false, position = 0, totalTime = 0, paused = false;
+			function ${mudas[i]}(owner) {}
+			function finalize() {}
+			function open(s) { status = 'stop'; }
+			function play() { status = 'stop'; }
+			function stop() { status = 'stop'; }
+			function fade(to, time, delay = 0) { volume = to; }
+			function stopFade() {}
+			function midiOut(m) {}
+			function onStatusChanged(s) {}
+			function onFadeCompleted() {}
+		}");
+	}
+	delete CDDASoundBuffer.midiOut;
+}
+if (typeof Storages.searchCD == "undefined") Storages.searchCD = function(v) { return ""; };
+if (typeof global.Pad == "undefined")
+{
+	class Pad
+	{
+		var text = "", title = "", statusText = "", fileName = "", visible = false, readOnly = false, wordWrap = false, opacity = 255;
+		var left = 0, top = 0, width = 400, height = 300, borderStyle = 0, color = 0xffffff, showScrollBars = 0, showStatusBar = false;
+		var fontFace = "", fontHeight = -12, fontSize = 9, fontColor = 0, fontBold = false, fontItalic = false, fontUnderline = false, fontStrikeOut = false;
+		function Pad() {}
+		function finalize() {}
+	}
+}
+WolfKiri.pone(Debug, %[ console: %[ visible: false ], controller: %[ visible: false ] ]);
+
+// Registro de Windows: vacio, salvo lo que escriba el propio juego (registory.dll, systemEx.dll).
+WolfKiri.registro = %[];
+WolfKiri.guardaRegistro = function { return System.dataPath + "wolfrium_registro.tjs"; } incontextof global;
+if (Storages.isExistentStorage(WolfKiri.guardaRegistro())) { try { WolfKiri.registro = Scripts.evalStorage(WolfKiri.guardaRegistro()); } catch (e) {} }
+// Ningun juego abre nada fuera de Wolfrium: ni programas de Windows ni direcciones web
+WolfKiri.noAbre = function(que, con) { Debug.message("Wolfrium: el juego pide abrir " + que + "; no se abre"); return false; };
+WolfKiri.pone(System, %[
+	readRegValue: function(clave) { return WolfKiri.registro[clave.toLowerCase()]; },
+	shellExecute: WolfKiri.noAbre,
+	system: function(orden) { return -1; },
+	stayOnTop: false
+]);
+WolfKiri.pone(Scripts, %[ dumpStringHeap: function {} ]);
+WolfKiri.pone(Window, %[ beginMove: function {}, findFullScreenCandidates: function { return []; } ]);
+
+// Dibujo con los nombres antiguos: "blend" toma el origen como opaco y "pile" usa su transparencia.
+WolfKiri.pone(Layer, %[
+	blendRect: function(x, y, o, ox, oy, w, h, opa = 255) { operateRect(x, y, o, ox, oy, w, h, omOpaque, opa); },
+	pileRect: function(x, y, o, ox, oy, w, h, opa = 255) { operateRect(x, y, o, ox, oy, w, h, omAlpha, opa); },
+	stretchBlend: function(x, y, a, b, o, ox, oy, w, h, opa = 255, t = stNearest) { operateStretch(x, y, a, b, o, ox, oy, w, h, omOpaque, opa, t); },
+	stretchPile: function(x, y, a, b, o, ox, oy, w, h, opa = 255, t = stNearest) { operateStretch(x, y, a, b, o, ox, oy, w, h, omAlpha, opa, t); },
+	affineBlend: function(o, ox, oy, w, h, m, a, b, c, d, e, f, opa = 255, t = stNearest) { operateAffine(o, ox, oy, w, h, m, a, b, c, d, e, f, omOpaque, opa, t); },
+	affinePile: function(o, ox, oy, w, h, m, a, b, c, d, e, f, opa = 255, t = stNearest) { operateAffine(o, ox, oy, w, h, m, a, b, c, d, e, f, omAlpha, opa, t); }
+]);
+
+// Ajustes de ventana que solo tenian sentido en Windows: se guardan y no hacen nada mas.
+function _wk_ajuste(clase, nombre, valor)
+{
+	try { var t = typeof clase[nombre]; if (t != "undefined") return; } catch (e) { return; } // existe, pero pide un objeto
+	(@"property _wk_p_${nombre} { getter { return typeof this._wk_v_${nombre} == 'undefined' ? ${valor} : this._wk_v_${nombre}; } setter(v) { this._wk_v_${nombre} = v; } }")!;
+	&clase[nombre] = &global["_wk_p_" + nombre] incontextof null;
+}
+_wk_ajuste(Window, "innerSunken", 0);
+_wk_ajuste(Window, "showScrollBars", 0);
+
+// Android solo da una ventana. Las que el juego abre con showModal (sus preguntas de si o no) se dibujan dentro de la principal,
+// centradas; form.cpp hace la misma cuenta para pasarles los toques.
+class _wk_Huesped
+{
+	var ventana, principal, capa;
+	function _wk_Huesped(v)
+	{
+		ventana = v, principal = Window.mainWindow;
+		capa = new Layer(principal, principal.primaryLayer);
+		capa.type = ltOpaque;
+		capa.hitThreshold = 256;
+		pinta();
+		capa.visible = true;
+		System.addContinuousHandler(pinta);
+	}
+	function finalize() { System.removeContinuousHandler(pinta); invalidate capa; }
+	function pinta()
+	{
+		var v = ventana.primaryLayer, p = principal.primaryLayer;
+		if (capa.parent !== p) capa.parent = p; // una transicion puede cambiar la capa principal
+		if (p.absoluteOrderMode) capa.absolute = 2000000000; else capa.bringToFront();
+		if (capa.width != v.width || capa.height != v.height) capa.setImageSize(v.width, v.height), capa.setSizeToImageSize();
+		capa.setPos((p.width - v.width) \ 2, (p.height - v.height) \ 2);
+		capa.piledCopy(0, 0, v, 0, 0, v.width, v.height);
+	}
+}
+WolfKiri.showModal = &Window.showModal;
+Window.showModal = function()
+{
+	var nativo = WolfKiri.showModal incontextof this, m = global.Window.mainWindow;
+	if (HWND != 0 || m === null || m === this || m.primaryLayer === null) return nativo();
+	var h = new _wk_Huesped(this);
+	try { nativo(); } catch (e) { invalidate h; throw e; }
+	invalidate h;
+} incontextof null;
+
+Scripts.execStorage(WolfKiri.base + "plugins.tjs");

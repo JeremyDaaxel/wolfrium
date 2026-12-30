@@ -1,0 +1,97 @@
+diff --git a/mosaic.cpp b/mosaic.cpp
+index 89127cc..980ce92 100644
+--- a/mosaic.cpp
++++ b/mosaic.cpp
+@@ -36,13 +36,16 @@ protected:
+ 	tjs_int MaxBlockSize; // 最大のブロック幅
+ 	tjs_int CurBlockSize; // 現在のブロック幅
+ 	tjs_int BlendRatio; // ブレンド比
++	tjs_int Mode, StepSize; // Wolfrium: 0 = mosaic, 1 = mosaicout, 2 = mosaicin
+ 	bool First; // 一番最初の呼び出しかどうか
+ 
+ public:
+ 	tTVPMosaicTransHandler(tjs_uint64 time, tjs_int width, tjs_int height,
+-		tjs_int maxblocksize)
++		tjs_int maxblocksize, tjs_int mode, tjs_int stepsize)
+ 	{
+ 		RefCount = 1;
++		Mode = mode;
++		StepSize = stepsize < 1 ? 1 : stepsize;
+ 
+ 		Width = width;
+ 		Height = height;
+@@ -124,6 +127,10 @@ tjs_error TJS_INTF_METHOD tTVPMosaicTransHandler::StartProcess(tjs_uint64 tick)
+ 	if(t >= HalfTime) t = Time - t;
+ 	if(t < 0) t = 0;
+ 	CurBlockSize = (MaxBlockSize-2) * t / HalfTime + 2;
++	// Wolfrium: las de extrans2, medidas en Kirikiri Z (tests/kirikiri/paridad/mosaico.tjs). El bloque baja (out) o
++	// sube (in) durante todo el tiempo, a saltos de stepsize
++	if(Mode) CurBlockSize = (tjs_int)((MaxBlockSize-2) * (tjs_int64)(Mode == 1 ? Time - CurTime : CurTime) / (tjs_int64)Time / StepSize * StepSize + 2);
++	if(CurBlockSize < 1) CurBlockSize = 1;
+ 
+ 	// BlendRatio
+ 	BlendRatio = CurTime * 255 / Time;
+@@ -377,8 +384,9 @@ tjs_error TJS_INTF_METHOD tTVPMosaicTransHandler::Process(
+ class tTVPMosaicTransHandlerProvider : public iTVPTransHandlerProvider
+ {
+ 	tjs_uint RefCount; // 参照カウンタ
++	tjs_int Mode;
+ public:
+-	tTVPMosaicTransHandlerProvider() { RefCount = 1; }
++	tTVPMosaicTransHandlerProvider(tjs_int mode) { RefCount = 1; Mode = mode; }
+ 	~tTVPMosaicTransHandlerProvider() {; }
+ 
+ 	tjs_error TJS_INTF_METHOD AddRef()
+@@ -404,7 +412,7 @@ public:
+ 			/*out*/const tjs_char ** name)
+ 	{
+ 		// このトランジションの名前を返す
+-		if(name) *name = TJS_W("mosaic");
++		if(name) *name = Mode == 1 ? TJS_W("mosaicout") : Mode == 2 ? TJS_W("mosaicin") : TJS_W("mosaic");
+ 		return TJS_S_OK;
+ 	}
+ 
+@@ -444,27 +452,37 @@ public:
+ 		if(TJS_SUCCEEDED(options->GetValue(TJS_W("maxsize"), &tmp)))
+ 			if(tmp.Type() != tvtVoid) maxblocksize = (tjs_int)tmp;
+ 
++		tjs_int stepsize = 1;
++		if(Mode && TJS_SUCCEEDED(options->GetValue(TJS_W("stepsize"), &tmp)))
++			if(tmp.Type() != tvtVoid) stepsize = (tjs_int)tmp;
++
+ 		// オブジェクトを作成
+-		*handler = new tTVPMosaicTransHandler(time, src1w, src1h, maxblocksize);
++		*handler = new tTVPMosaicTransHandler(time, src1w, src1h, maxblocksize, Mode, stepsize);
+ 
+ 		return TJS_S_OK;
+ 	}
+ 
+-} static * MosaicTransHandlerProvider;
++} static * MosaicTransHandlerProvider[3];
+ //---------------------------------------------------------------------------
+ void RegisterMosaicTransHandlerProvider()
+ {
+ 	// TVPAddTransHandlerProvider を使ってトランジションハンドラプロバイダを
+ 	// 登録する
+-	MosaicTransHandlerProvider = new tTVPMosaicTransHandlerProvider();
+-	TVPAddTransHandlerProvider(MosaicTransHandlerProvider);
++	for(int i = 0; i < 3; i++)
++	{
++		MosaicTransHandlerProvider[i] = new tTVPMosaicTransHandlerProvider(i);
++		TVPAddTransHandlerProvider(MosaicTransHandlerProvider[i]);
++	}
+ }
+ //---------------------------------------------------------------------------
+ void UnregisterMosaicTransHandlerProvider()
+ {
+ 	// TVPRemoveTransHandlerProvider を使ってトランジションハンドラプロバイダを
+ 	// 登録抹消する
+-	TVPRemoveTransHandlerProvider(MosaicTransHandlerProvider);
+-	MosaicTransHandlerProvider->Release();
++	for(int i = 0; i < 3; i++)
++	{
++		TVPRemoveTransHandlerProvider(MosaicTransHandlerProvider[i]);
++		MosaicTransHandlerProvider[i]->Release();
++	}
+ }
+ //---------------------------------------------------------------------------

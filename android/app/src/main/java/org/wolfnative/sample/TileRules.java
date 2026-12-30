@@ -46,15 +46,14 @@ public final class TileRules {
     public static boolean pass(int[] tiles,int[] flags,int baseOffset,int w,int h,int layers,int x,int y,int direction) {
         if(x<0||y<0||x>=w||y>=h)return false;
         for(int l=layers-1;l>=0;l--) {
-            int tile=tiles[l*w*h+x*h+y];if(empty(tile))continue;
+            int tile=tiles[l*w*h+x*h+y];if(empty(tile)&&l>0)continue; // on the lowest layer its own flag counts
             int f=flag(tile,flags,baseOffset);
-            if((f&LOWER)!=0)continue; // lower-layer dependency takes priority
-            if((f&STAR)!=0)return true; // star: passable, draws above characters
+            // STAR changes draw order only. LOWER adds the lower layer's restrictions.
             if((f&32)!=0) {
                 int edge=direction==8?12:direction==4?5:direction==2?10:direction==1?3:15;
-                return (f&edge)==0;
-            }
-            return (f&direction)==0;
+                if((f&edge)!=0)return false;
+            } else if((f&direction)!=0)return false;
+            if((f&LOWER)==0)return true;
         }
         return true;
     }
@@ -64,15 +63,21 @@ public final class TileRules {
      */
     public static int quarter(int[] tiles,int[] flags,int baseOffset,int w,int h,int layers,int x,int y,int quarter) {
         if(x<0||y<0||x>=w||y>=h)return 0;
+        boolean directions=false;
         for(int l=layers-1;l>=0;l--) {
-            int tile=tiles[l*w*h+x*h+y];if(empty(tile))continue;
+            int tile=tiles[l*w*h+x*h+y];if(empty(tile)&&l>0)continue; // on the lowest layer its own flag counts
             int f=flag(tile,flags,baseOffset);
-            if((f&LOWER)!=0)continue;
-            if((f&STAR)!=0)return 1;
+            // All four sides closed is a wall for every quarter, before "lower layer" (2.22 FUN_0044a350).
+            if((f&47)==15)return 0;
+            if((f&LOWER)!=0) {
+                if((f&32)==0)directions=true;
+                else if((f&(8 >> quarter))!=0)return 0;
+                continue;
+            }
             if((f&32)==0)return -1;
             return (f&(8 >> quarter))==0?1:0;
         }
-        return 1;
+        return directions?-1:1; // nothing below a "lower layer decides" chip: its own directions still count
     }
     public static int animationFrame(long elapsed,int period) {
         return new int[]{1,2,1,0}[(int)((elapsed/Math.max(1,period))%4)];

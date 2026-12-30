@@ -445,9 +445,10 @@ final class WolfArchive {
                 int middle = (int) plainSize - part * 2;
                 System.arraycopy(plain, 0, whole, 0, part);
                 System.arraycopy(plain, part, whole, (int) plainSize - part, part);
-                byte[] mid = slice(arc, (int) (start + huffPacked), middle);
-                if (key != null) keyConv(mid, 0, middle, size + huffPacked, key);
-                System.arraycopy(mid, 0, whole, part, middle);
+                // Straight into its place: a second copy of a long song or video does not fit in a phone.
+                if (start + huffPacked < 0 || start + huffPacked + middle > arc.length()) throw new IOException("lectura fuera del archivo");
+                arc.read(start + huffPacked, whole, part, middle);
+                if (key != null) keyConv(whole, part, middle, size + huffPacked, key);
                 plain = whole;
             }
             return packed != -1L ? decodeLz(plain, (int) size) : plain;

@@ -16,23 +16,53 @@ final class Memory {
         final int mapId, eventId, ceId;
         Ctx(int mapId, int eventId, int ceId) { this.mapId = mapId; this.eventId = eventId; this.ceId = ceId; }
     }
+    /**
+     * Value of a system variable that was never assigned: the same in the ten players of
+     * (2.0x-3.739). Numbers no player uses read -1. The values that depend on the
+     * screen or the version are set by MainActivity.initializeSystemVariables.
+     */
+    static int systemDefault(int n) {
+        switch (n) {
+            case 9: return 120;                  // message speed
+            case 11: return 1000000;             // picture text speed
+            case 10: case 14: case 42: case 74: return 1;
+            case 15: return 16;                  // direction key repeat: first wait, then every
+            case 16: return 5;
+            case 52: case 53: case 54: return 92 + n;  // keyboard Confirm/Cancel/Sub: Z, X, C
+            case 55: case 56: case 57: return 246 + n; // pad
+            case 37: return 2;                   // steps between party members
+            case 65: return 255;                 // fog opacity
+            case 96: case 98: case 100: case 101: case 102: return 100; // BGM/BGS frequency, BGM/BGS/SE volume
+            case 108: return 7;
+            case 17: case 18: case 19:           // choice sounds
+            case 25:                             // number of the current save
+            case 61: case 66:                    // fog and panorama
+            case 51: case 58: case 69: case 70: case 103: case 106: case 107: case 109: case 124: case 126: case 128:
+            case 133: case 142: case 144: case 145: case 147: case 148: case 149:
+            case 151: case 152: case 153: case 154: return -1;
+            default: return n >= 86 && n <= 92 ? -1 : 0;
+        }
+    }
     /** Engine-owned values (event and hero information). */
     interface Live {
         /** Character information (manual: 9100000+10*Y+X). eventId -2 = hero. Items: 0/1 X/Y, 2/3 precise X/Y, 4 height, 5 shadow, 6 direction. */
         int info(int eventId, int item);
         void setInfo(int eventId, int item, int value);
         String infoString(int eventId, int item);
+        default boolean setInfoString(int eventId, String value) { return false; }
         /** Engine-provided system variable 9000000+n (SysDataBase type 6), or null when it is plain storage. */
         Integer system(int n);
         /** Engine-provided system string 9900000+n (SysDataBase type 5), or null when it is plain storage. */
         String systemString(int n);
+        /** Writes an engine-owned system variable (71/72 mouse position, 104/105 camera); false when it is plain storage. */
+        default boolean setSystem(int n, int value) { return false; }
         /** Writes an engine-owned system string (e.g. 10 leader sprite); false when it is plain storage. */
         boolean setSystemString(int n, String value);
         void warn(String key);
     }
 
     static final int CE_SELF_BASE = 15000000;
-    final HashMap<Long, Integer> numbers = new HashMap<>();
+    final NumberStore numbers = new NumberStore();
     final HashMap<Long, String> strings = new HashMap<>();
     final Database[] db = new Database[3]; // 0 user, 1 changeable, 2 system
     /** XY arrays (WOLF 3.5+, commands 255/257): numbered and named arrays are kept apart (manual 04ev_db). */
@@ -86,13 +116,19 @@ final class Memory {
         }
     }
 
+    /** The map on the screen where a common event's event self variables follow it (player 3.170 on), else -1: there and in every
+     * map event they stay on the map where the event began (2.29, 3.69 and 3.739). */
+    int shownMap = -1;
+    private int mapOf(Ctx c) { return shownMap >= 0 && c.ceId >= 0 ? shownMap : c.mapId; }
     private static long mapKey(int mapId, int eventId, int n) { return (1L << 40) | ((long) mapId << 24) | (eventId * 10L + n); }
     private static boolean cselfIsString(int n) { return n >= 5 && n <= 9; }
 
     int get(int a, Ctx c) {
         if (a < 1000000) return a;
-        if (a < 1100000) return numbers.getOrDefault(mapKey(c.mapId, (a - 1000000) / 10, (a - 1000000) % 10), 0);
-        if (a < 1100010) return c.eventId < 0 ? 0 : numbers.getOrDefault(mapKey(c.mapId, c.eventId, a - 1100000), 0);
+        if (a < 1100000) return numbers.getOrDefault(mapKey(mapOf(c), (a - 1000000) / 10, (a - 1000000) % 10), 0);
+        // The running event's own variables: only the last digit counts, up to 1199999 (WOLF 2.29, 3.69 and
+        // 3.717). Clumsy Witch marks a gathered material through 1100000 + 10 * event.
+        if (a < 1200000) return c.eventId < 0 ? 0 : numbers.getOrDefault(mapKey(mapOf(c), c.eventId, a % 10), 0);
         if (a >= 1600000 && a < 1600100) return c.ceId < 0 ? 0 : cself(c.ceId, a - 1600000);
         if (a >= 2000000 && a < 3000000) return numbers.getOrDefault((long) a, 0);
         if (a >= 3000000 && a < 3100000) return toNumber(getS(a, c));
@@ -101,13 +137,12 @@ final class Memory {
         if (a >= 9000000 && a < 9100000) {
             Integer v = live == null ? null : live.system(a - 9000000);
             // Sys11 starts at one million. Old saves omit it unless explicitly assigned.
-            return v != null ? v : numbers.getOrDefault((long) a, a == 9000011 ? 1000000 : 0);
+            return v != null ? v : numbers.getOrDefault((long) a, systemDefault(a - 9000000));
         }
         if (a >= 9100000 && a < 9180000) return live == null ? 0 : live.info((a - 9100000) / 10, (a - 9100000) % 10);
         if (a >= 9180000 && a < 9190000) {
-            int member = (a - 9180000) / 10;
-            if (member != 0) { warn("Información de miembro de grupo " + member); return 0; }
-            return live == null ? 0 : live.info(-2, (a - 9180000) % 10);
+            int member = (a - 9180000) / 10; // the five that can follow the hero are always there (charsall)
+            return member > 5 ? -1 : live == null ? 0 : live.info(-2 - member, (a - 9180000) % 10);
         }
         if (a >= 9190000 && a < 9200000) return live == null || c.eventId < 0 ? 0 : live.info(c.eventId, a - 9190000);
         if (a >= 9900000 && a < 10000000) return toNumber(getS(a, c));
@@ -147,7 +182,7 @@ final class Memory {
      * Do not skip 8000000..8999999 here: reading them consumes random numbers. */
     static int nextNumericTarget(int a) {
         if (a < 1000000) return 1000000;
-        if (a >= 1100010 && a < 1600000) return 1600000;
+        if (a >= 1200000 && a < 1600000) return 1600000;
         if (a >= 1600100 && a < 2000000) return 2000000;
         if (a >= 3000000 && a < 8000000) return 8000000;
         if (a >= 9200000 && a < CE_SELF_BASE) return CE_SELF_BASE;
@@ -158,9 +193,10 @@ final class Memory {
     /** Writes a numeric slot; returns false when the address is not writable. */
     boolean set(int a, int v, Ctx c) {
         if (a == 9000110) { random.seed(v); return true; }
-        if (a >= 1000000 && a < 1100000) { numbers.put(mapKey(c.mapId, (a - 1000000) / 10, (a - 1000000) % 10), v); return true; }
-        if (a >= 1100000 && a < 1100010) { if (c.eventId < 0) return false; numbers.put(mapKey(c.mapId, c.eventId, a - 1100000), v); return true; }
+        if (a >= 1000000 && a < 1100000) { numbers.put(mapKey(mapOf(c), (a - 1000000) / 10, (a - 1000000) % 10), v); return true; }
+        if (a >= 1100000 && a < 1200000) { if (c.eventId < 0) return false; numbers.put(mapKey(mapOf(c), c.eventId, a % 10), v); return true; }
         if (a >= 1600000 && a < 1600100) { if (c.ceId < 0) return false; return setCself(c.ceId, a - 1600000, v); }
+        if (live != null && a >= 9000000 && a < 9100000 && live.setSystem(a - 9000000, v)) return true; // mouse X/Y, camera
         if (a >= 2000000 && a < 3000000 || a >= 9000000 && a < 9100000) { numbers.put((long) a, v); return true; }
         if (a >= CE_SELF_BASE && a < 16000000) return setCself((a - CE_SELF_BASE) / 100, (a - CE_SELF_BASE) % 100, v);
         if (a >= 1000000000) return dbSlot(a, v, true) != null;
@@ -178,6 +214,7 @@ final class Memory {
     }
 
     boolean isString(int a, Ctx c) {
+        if (a >= 9100000 && a < 9200000 && a % 10 == 9) return infoTarget(a, c) != null;
         if (a >= 1600000 && a < 1600100) return cselfIsString(a - 1600000);
         if (a >= CE_SELF_BASE && a < 16000000) return cselfIsString((a - CE_SELF_BASE) % 100);
         if (a >= 3000000 && a < 3100000 || a >= 9900000 && a < 10000000) return true;
@@ -195,6 +232,10 @@ final class Memory {
     }
 
     boolean setS(int a, String s, Ctx c) {
+        if (live != null && a >= 9100000 && a < 9200000 && a % 10 == 9) {
+            int[] who = infoTarget(a, c);
+            return who != null && live.setInfoString(who[0], s);
+        }
         if (live != null && a >= 9900000 && a < 10000000 && live.setSystemString(a - 9900000, s)) return true;
         long key = stringKey(a, c);
         if (key >= 0) { strings.put(key, s); return true; }
@@ -204,8 +245,8 @@ final class Memory {
 
     /** Storage key of a plain numeric slot (as used in {@link #numbers}), or -1. */
     long numberKey(int a, Ctx c) {
-        if (a >= 1000000 && a < 1100000) return mapKey(c.mapId, (a - 1000000) / 10, (a - 1000000) % 10);
-        if (a >= 1100000 && a < 1100010) return c.eventId < 0 ? -1 : mapKey(c.mapId, c.eventId, a - 1100000);
+        if (a >= 1000000 && a < 1100000) return mapKey(mapOf(c), (a - 1000000) / 10, (a - 1000000) % 10);
+        if (a >= 1100000 && a < 1200000) return c.eventId < 0 ? -1 : mapKey(mapOf(c), c.eventId, a % 10);
         if (a >= 1600000 && a < 1600100) return c.ceId < 0 || cselfIsString(a - 1600000) ? -1 : CE_SELF_BASE + c.ceId * 100L + (a - 1600000);
         if (a >= 2000000 && a < 3000000 || a >= 9000000 && a < 9100000) return a;
         if (a >= CE_SELF_BASE && a < 16000000 && !cselfIsString((a - CE_SELF_BASE) % 100)) return a;
@@ -253,6 +294,19 @@ final class Memory {
                 for (int f = 0; f < row.length() && f < rows[d].length; f++) rows[d][f] = row.get(f);
             }
         }
+        if (cdb != null) db[1].prepared();
+    }
+
+    /** Numeric database cell that Game.exe turns into a pointer in a common event's 121 (2.22 FUN_004369a0, FUN_00477870):
+     * its row must exist when the events are prepared; one added during play goes through the general branch. */
+    boolean compiledCell(int a) {
+        if (a < 1000000000 || a >= 1400000000 || a >= 1200000000 && a < 1300000000 || a == 1100000000) return false; // 2.22 FUN_00436d00
+        Database d = db[a >= 1300000000 ? 2 : a >= 1100000000 ? 1 : 0];
+        if (d == null) return false;
+        int off = a % 100000000, type = off / 1000000, data = off % 1000000 / 100, field = off % 100;
+        if (type >= d.rows.size() || field >= d.fieldCount(type) || d.properties.get(type)[field] / 1000 != 1) return false;
+        int count = d.preparedCounts != null ? d.preparedCounts[type] : d.initialCounts.get(type);
+        return data < Math.min(count, d.rows.get(type).length);
     }
 
     long stringKey(int a, Ctx c) {
@@ -265,7 +319,7 @@ final class Memory {
     /** Character addressed by a 9100000-9199999 call value: {event id (-2 hero), item}, or null for other party members. */
     private static int[] infoTarget(int a, Ctx c) {
         if (a < 9180000) return new int[]{(a - 9100000) / 10, (a - 9100000) % 10};
-        if (a < 9190000) return (a - 9180000) / 10 == 0 ? new int[]{-2, (a - 9180000) % 10} : null;
+        if (a < 9190000) return (a - 9180000) / 10 <= 5 ? new int[]{-2 - (a - 9180000) / 10, (a - 9180000) % 10} : null;
         return c.eventId < 0 ? null : new int[]{c.eventId, a - 9190000};
     }
 
@@ -292,35 +346,67 @@ final class Memory {
 
     /** C atoi: optional sign and leading digits; anything else is 0. */
     static int atoi(String s) {
-        java.util.regex.Matcher m = Pattern.compile("^\\s*([-+]?\\d+)").matcher(s);
-        if (!m.find()) return 0;
-        try { return Integer.parseInt(m.group(1).replace("+", "")); } catch (NumberFormatException e) { return 0; }
+        // Hand-written: a Pattern compiled per call stalled the main thread (ANR in long event loops).
+        int i = 0, n = s.length();
+        while (i < n && Character.isWhitespace(s.charAt(i))) i++;
+        int start = i;
+        if (i < n && (s.charAt(i) == '-' || s.charAt(i) == '+')) i++;
+        int digits = i;
+        while (i < n && s.charAt(i) >= '0' && s.charAt(i) <= '9') i++;
+        if (i == digits) return 0;
+        try { return Integer.parseInt(s.charAt(start) == '+' ? s.substring(digits, i) : s.substring(start, i)); } catch (NumberFormatException e) { return 0; }
     }
 
     private static final Pattern[] CODES = {
-        Pattern.compile("\\\\v\\[(-?\\d+)\\]"),
+        Pattern.compile("\\\\v\\[([^\\\\\\]]*)\\]"),
         Pattern.compile("\\\\v(\\d+)\\[(-?\\d+)\\]"),
-        Pattern.compile("\\\\self\\[(-?\\d+)\\]"),
-        Pattern.compile("\\\\cself\\[(-?\\d+)\\]"),
-        Pattern.compile("\\\\sys\\[(-?\\d+)\\]"),
+        Pattern.compile("\\\\self\\[([^\\\\\\]]*)\\]"),
+        Pattern.compile("\\\\cself\\[([^\\\\\\]]*)\\]"),
+        Pattern.compile("\\\\sys\\[([^\\\\\\]]*)\\]"),
         // DB arguments that are not numbers still resolve on the PC player: Yukino CE50 line 949 has
         // "udb[10:cself[15]:40]" with no backslash before cself, and Game.exe shows a number. Read as C atoi (non-numeric = 0).
         Pattern.compile("\\\\udb\\[(" + DB_ARG + ")(?::(" + DB_ARG + "))?(?::(" + DB_ARG + "))?(?::" + DB_ARG + ")*\\]"),
         Pattern.compile("\\\\cdb\\[(" + DB_ARG + ")(?::(" + DB_ARG + "))?(?::(" + DB_ARG + "))?(?::" + DB_ARG + ")*\\]"),
         Pattern.compile("\\\\sdb\\[(" + DB_ARG + ")(?::(" + DB_ARG + "))?(?::(" + DB_ARG + "))?(?::" + DB_ARG + ")*\\]"),
-        Pattern.compile("\\\\s\\[(-?\\d+)\\]"),
-        Pattern.compile("\\\\sysS\\[(-?\\d+)\\]"),
+        Pattern.compile("\\\\s\\[([^\\\\\\]]*)\\]"),
+        Pattern.compile("\\\\sysS\\[([^\\\\\\]]*)\\]"),
+        Pattern.compile("\\\\xy\\[([^\\\\\\]]*)\\]"), // WOLF 3.5+ only, as the next one
+        Pattern.compile("\\\\xyN\\[([^\\\\\\]]*)\\]"),
     };
+
+    /** Whether the backslash at i is the second of a pair, which writes a backslash and starts no code. */
+    private static boolean literal(String text, int i) {
+        int n = 0;
+        while (i - n > 0 && text.charAt(i - n - 1) == '\\') n++;
+        return (n & 1) != 0;
+    }
+
+    /** \\xy[a:x:y] a cell, \\xy[a:x] a column, a line per cell, \\xy[a] everything, a line per row (3.69). */
+    private String xyText(String arg, boolean named) {
+        String[] part = arg.split(":", -1);
+        XyArray a = named ? xyNamed.get(part[0]) : xyNumbered.get(atoi(part[0]));
+        if (part.length > 2) return String.valueOf(a == null ? 0 : a.get(atoi(part[1]), atoi(part[2])));
+        StringBuilder out = new StringBuilder();
+        if (a == null) return "";
+        for (int y = 0; y < a.height(); y++) {
+            if (part.length == 2) out.append(a.get(atoi(part[1]), y));
+            else for (int x = 0; x < a.width(); x++) out.append(a.get(x, y)).append(' ');
+            out.append('\n');
+        }
+        return out.toString();
+    }
+    boolean xyCodes;
 
     /** Expands insertion codes; display codes such as \c[n] remain for the renderer. */
     String expand(String text, Ctx c) {
         for (int pass = 0; pass < 4 && text.indexOf('\\') >= 0; pass++) {
             boolean any = false;
-            for (int k = 0; k < CODES.length; k++) {
+            for (int k = 0; k < (xyCodes ? CODES.length : CODES.length - 2); k++) {
                 Matcher m = CODES[k].matcher(text);
                 if (!m.find()) continue;
                 StringBuffer out = new StringBuffer();
                 do {
+                    if (literal(text, m.start())) continue;
                     any = true;
                     int n = atoi(m.group(1));
                     String v;
@@ -350,7 +436,8 @@ final class Memory {
                             break;
                         }
                         case 8: v = getS(3000000 + n, c); break;
-                        default: v = getS(9900000 + n, c); break;
+                        case 9: v = getS(9900000 + n, c); break;
+                        default: v = xyText(m.group(1), k == 11); break;
                     }
                     m.appendReplacement(out, Matcher.quoteReplacement(v));
                 } while (m.find());
@@ -370,25 +457,38 @@ final class Memory {
      * Missing cells read 0. The width is the number of columns; the height is the longest column.
      */
     static final class XyArray {
-        final ArrayList<int[]> columns = new ArrayList<>();
+        /** Values with room to grow: a mini-map writes its columns one cell further each time (384 x 384, four arrays). */
+        static final class Column {
+            static final int[] NONE = {};
+            int[] cells = NONE;
+            int length;
+            Column() { }
+            Column(int[] cells, int length) { this.cells = cells; this.length = length; }
+            int get(int y) { return y >= 0 && y < length ? cells[y] : 0; }
+            void set(int y, int v) {
+                if (y >= cells.length) cells = Arrays.copyOf(cells, Math.max(y + 1, Math.min(cells.length * 2, 10000)));
+                if (y >= length) length = y + 1;
+                cells[y] = v;
+            }
+            Column copy() { return new Column(Arrays.copyOf(cells, length), length); }
+        }
+        final ArrayList<Column> columns = new ArrayList<>();
 
         int width() { return columns.size(); }
-        int height() { int h = 0; for (int[] col : columns) h = Math.max(h, col.length); return h; }
-        int get(int x, int y) { if (x < 0 || x >= columns.size()) return 0; int[] col = columns.get(x); return y >= 0 && y < col.length ? col[y] : 0; }
+        int height() { int h = 0; for (Column col : columns) h = Math.max(h, col.length); return h; }
+        int get(int x, int y) { if (x < 0 || x >= columns.size()) return 0; return columns.get(x).get(y); }
         void set(int x, int y, int v) {
-            while (columns.size() <= x) columns.add(new int[0]);
-            int[] col = columns.get(x);
-            if (col.length <= y) { col = Arrays.copyOf(col, y + 1); columns.set(x, col); }
-            col[y] = v;
+            while (columns.size() <= x) columns.add(new Column());
+            columns.get(x).set(y, v);
         }
         /** 255 Y = -2: the column loses its values (the width stays). */
-        void clearColumn(int x) { if (x >= 0 && x < columns.size()) columns.set(x, new int[0]); }
+        void clearColumn(int x) { if (x >= 0 && x < columns.size()) columns.set(x, new Column()); }
         /** 257 mode 0: count empty columns before column at (up to 10000 columns). */
         void insert(int at, int count) {
             count = Math.min(count, 10000 - columns.size());
             if (at < 0 || count <= 0) return;
-            while (columns.size() < at) columns.add(new int[0]);
-            for (int i = 0; i < count; i++) columns.add(at, new int[0]);
+            while (columns.size() < at) columns.add(new Column());
+            for (int i = 0; i < count; i++) columns.add(at, new Column());
         }
         /** 257 mode 1: removes count columns from at; later columns move left. */
         void remove(int at, int count) {
@@ -398,17 +498,17 @@ final class Memory {
         }
         /** 257 mode 2: column dest becomes a copy of column src. */
         void copy(int dest, int src) {
-            int[] from = src >= 0 && src < columns.size() ? columns.get(src).clone() : new int[0];
-            while (columns.size() <= dest) columns.add(new int[0]);
+            Column from = src >= 0 && src < columns.size() ? columns.get(src).copy() : new Column();
+            while (columns.size() <= dest) columns.add(new Column());
             columns.set(dest, from);
         }
         /** 257 mode 3: count columns from start reordered by their value at row key (whole columns move). */
         void sortColumns(int start, int count, int key, boolean descending) {
             if (start < 0 || start >= columns.size() || count <= 1) return;
             int end = (int) Math.min((long) start + count, columns.size());
-            List<int[]> part = columns.subList(start, end);
-            ArrayList<int[]> sorted = new ArrayList<>(part);
-            Comparator<int[]> by = Comparator.comparingInt(col -> key >= 0 && key < col.length ? col[key] : 0);
+            List<Column> part = columns.subList(start, end);
+            ArrayList<Column> sorted = new ArrayList<>(part);
+            Comparator<Column> by = Comparator.comparingInt(col -> col.get(key));
             sorted.sort(descending ? by.reversed() : by);
             for (int i = 0; i < sorted.size(); i++) part.set(i, sorted.get(i));
         }
@@ -417,16 +517,16 @@ final class Memory {
             if (x < 0 || start < 0 || count <= 1) return;
             int end = (int) Math.min((long) start + count, 10000);
             if (end - 1 >= 0) set(x, end - 1, get(x, end - 1));
-            int[] col = columns.get(x);
+            int[] col = columns.get(x).cells;
             Integer[] part = new Integer[end - start];
             for (int i = 0; i < part.length; i++) part[i] = col[start + i];
             Arrays.sort(part, descending ? Collections.reverseOrder() : Comparator.naturalOrder());
             for (int i = 0; i < part.length; i++) col[start + i] = part[i];
         }
-        JSONArray toJson() { JSONArray a = new JSONArray(); for (int[] col : columns) { JSONArray c = new JSONArray(); for (int v : col) c.put(v); a.put(c); } return a; }
+        JSONArray toJson() { JSONArray a = new JSONArray(); for (Column col : columns) { JSONArray c = new JSONArray(); for (int y = 0; y < col.length; y++) c.put(col.cells[y]); a.put(c); } return a; }
         static XyArray fromJson(JSONArray a) throws Exception {
             XyArray xy = new XyArray();
-            for (int i = 0; i < a.length(); i++) { JSONArray c = a.getJSONArray(i); int[] col = new int[c.length()]; for (int j = 0; j < col.length; j++) col[j] = c.getInt(j); xy.columns.add(col); }
+            for (int i = 0; i < a.length(); i++) { JSONArray c = a.getJSONArray(i); int[] col = new int[c.length()]; for (int j = 0; j < col.length; j++) col[j] = c.getInt(j); xy.columns.add(new Column(col, col.length)); }
             return xy;
         }
     }
@@ -448,6 +548,9 @@ final class Memory {
         final ArrayList<int[]> defaults = new ArrayList<>();
         final ArrayList<Integer> initialCounts = new ArrayList<>();
         final boolean dynamic;
+        /** Rows of each type when Game.exe last prepared the common events: at the start or after loading a save. */
+        private int[] preparedCounts;
+        void prepared() { preparedCounts = new int[rows.size()]; for (int t = 0; t < preparedCounts.length; t++) preparedCounts[t] = rows.get(t).length; }
 
         /**
          * Data ID mode 10000+N / 20000+N / 30000+N: the type has as many data entries as type N of the system / user /
@@ -485,8 +588,7 @@ final class Memory {
          * (system / user / variable type N) and mode 120000 with a type name (user database). GamePro 3.717
          * (both modes): 250 "get data name" returns the source names, and a
          * write and a read by data name reach that index. Aika's message speed (コンフィグ設定値 -> コンフィグ) depends
-         * on it. Only empty names are filled (the probe types had empty names). Not measured: mode 2 (previous type),
-         * mode 1 (first string field), and 120000 naming a type of another database.
+         * on it. Only empty names are filled (the probe types had empty names). Modes 1 and 2 are resolved below.
          */
         static void linkNames(Database user, Database variable, Database system) {
             for (Database d : new Database[]{user, variable, system}) {
@@ -611,7 +713,26 @@ final class Memory {
         private final HashMap<String,Integer> typeIds = new HashMap<>();
         private final ArrayList<HashMap<String,Integer>> fieldIds = new ArrayList<>();
         int typeIndex(String name) { return typeIds.getOrDefault(name, -1); }
-        int dataIndex(int type, String name) { return type < 0 || type >= dataNames.size() ? -1 : dataNames.get(type).indexOf(name); }
+        int dataIndex(int type, String name) { return dataIndex(type, name, true); }
+
+        // 2.2961 looks up the original label after a 250 write, 3.691 the new one.
+        // Both display the current label. A chain of mode 2 types shares the first non-2 source.
+        int dataIndex(int type, String name, boolean liveNames) {
+            if (type < 0 || type >= rows.size() || name == null) return -1;
+            int source = nameSource(type);
+            int limit = Math.min(dataCount(type), dataCount(source));
+            if (liveNames && modes.get(source) == 1) {
+                for (int i = 0; i < limit; i++) if (name.equals(dataName(source, i))) return i;
+                return -1;
+            }
+            int index = dataNames.get(source).indexOf(name);
+            return index < limit ? index : -1;
+        }
+
+        private int nameSource(int t) {
+            while (t > 0 && modes.get(t) == 2) t--;
+            return t;
+        }
         int fieldIndex(int type, String name) { return type < 0 || type >= fieldIds.size() ? -1 : fieldIds.get(type).getOrDefault(name, -1); }
         /** Name of type t, or null when it does not exist (insertion code udb[A]). */
         String typeName(int t) { return t < 0 || t >= typeNames.size() ? null : typeNames.get(t); }
@@ -619,6 +740,15 @@ final class Memory {
         /** Name of data i in type t, or null when it does not exist (insertion code udb[A:B]). */
         String dataName(int t, int i) {
             if (t < 0 || t >= rows.size() || i < 0 || i >= rows.get(t).length) return null;
+            t = nameSource(t);
+            if (i >= rows.get(t).length) return "";
+            if (modes.get(t) == 1) {
+                Object[] row = rows.get(t)[i];
+                int[] props = properties.get(t);
+                for (int j = 0; j < props.length && j < row.length; j++)
+                    if (props[j] == 2000) return row[j] instanceof String ? (String) row[j] : "";
+                return "";
+            }
             List<String> names = t < dataNames.size() ? dataNames.get(t) : null;
             return names == null || i >= names.size() ? "" : names.get(i);
         }
@@ -659,6 +789,11 @@ final class Memory {
                 }
                 properties.add(p); rows.add(r);
                 initialCounts.add(r.length);
+                if (modes.get(t) == 1) {
+                    List<String> original = dataNames.get(t);
+                    original.clear();
+                    for (int i = 0; i < r.length; i++) original.add(dataName(t, i));
+                }
             }
         }
 

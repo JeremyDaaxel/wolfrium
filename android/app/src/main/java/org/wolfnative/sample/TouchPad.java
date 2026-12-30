@@ -11,8 +11,8 @@ import android.view.MotionEvent;
  * So A (green) confirms, B (red) cancels and X (blue) is the Sub-Key; Y, like Start ("Menú"), sends Cancel, which
  * opens the base system menu. Keyboard keys the game itself reads (WolfKeys.used: Yukino U/Ctrl/S, My Cool Maid
  * Q/W/A/S/D/F) get key buttons with their real names in the free left margin, between Cheats and the stick (rows of
- * three; more keys continue above the face buttons). Cheats (left, text only) and Menú (right) are matching pills; options is
- * the gear in the top-right corner. Icons are the web UI's Streamline Flex set (PadIcons).
+ * three; more keys continue above the face buttons). Cheats (left, text only) and Menú (right) are matching buttons; Settings,
+ * in the top-right corner, matches them. Icons are the web UI's Streamline Flex set (PadIcons).
  *
  * Two looks share the layout: "mando" (solid dark buttons, Wolfrium/BoardUI colours, coloured face letters) and
  * "lemuroid" (translucent outlines). An editor moves, resizes (− / + or pinch) and hides the stick and the D-pad.
@@ -47,11 +47,14 @@ final class TouchPad {
         void put(String key, String value);
     }
 
-    /** Movable controls. FACE is the A/B/X/Y diamond, MENU the Start button. */
-    static final int JOY = 0, DPAD = 1, FACE = 2, MENU = 3, COUNT = 4;
-    private static final String[] NAMES = {"joy", "dpad", "face", "start"};
+    /**
+     * Movable controls. FACE is the A/B/X/Y diamond, MENU the Start button, CHEATS its pill (shown only when cheats are
+     * on). The keyboard-key buttons are movable too, each on its own (editor index COUNT + key).
+     */
+    static final int JOY = 0, DPAD = 1, FACE = 2, MENU = 3, CHEATS = 4, COUNT = 5;
+    private static final String[] NAMES = {"joy", "dpad", "face", "start", "cheats"};
     /** Default centre (fractions of width/height), size and visibility. The D-pad starts hidden: the stick walks. */
-    private static final float[][] DEFAULTS = {{0.10f, 0.70f, 1, 1}, {0.10f, 0.70f, 1, 0}, {0.90f, 0.70f, 1, 1}, {0.86f, 0.12f, 1, 1}};
+    private static final float[][] DEFAULTS = {{0.10f, 0.70f, 1, 1}, {0.10f, 0.70f, 1, 0}, {0.90f, 0.70f, 1, 1}, {0.90f, 0.24f, 1, 1}, {0.10f, 0.12f, 1, 1}};
     private static final int[][] PAD_DIR = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
 
     /** Face buttons: A, B, X, Y, offsets in the diamond and Xbox 360 colours. */
@@ -60,6 +63,7 @@ final class TouchPad {
     private static final float[][] FACE_POS = {{0, 1}, {1, 0}, {-1, 0}, {0, -1}};
     private static final int[] FACE_COLORS = {Color.rgb(92, 196, 73), Color.rgb(232, 72, 72), Color.rgb(64, 140, 240), Color.rgb(244, 196, 48)};
     private static final Path SETTINGS = SvgPath.parse(PadIcons.SETTINGS);
+    private static final Path ARROW = SvgPath.parse(PadIcons.ARROW);
 
     // Wolfrium / BoardUI dark surfaces.
     private static final int SURFACE = Color.rgb(24, 24, 27), SURFACE_ON = Color.rgb(63, 63, 70), BORDER = Color.rgb(63, 63, 70),
@@ -74,9 +78,13 @@ final class TouchPad {
     private int w = 1, h = 1;
     private float unit = 1;
     private final RectF tools = new RectF();
+    private boolean toolsIconOnly;
     private String style = "mando";
     private int opacity = 75;
     private float knobX, knobY;
+    /** Reserve room above the key buttons only when Cheats is enabled in the library settings. */
+    private boolean cheatsShown;
+    void showCheats(boolean on) { cheatsShown = on; layoutKeys(); }
     private int joyPointer = -1, padPointer = -1, menuPointer = -1, cheatsPointer = -1, dirX, dirY;
     private final int[] facePointer = {-1, -1, -1, -1};
     /** Finger on the game itself (the mouse). */
@@ -86,23 +94,37 @@ final class TouchPad {
     private String[] keyLabels = new String[0];
     private RectF[] keyRects = new RectF[0];
     private int[] keyPointers = new int[0];
+    /** Key buttons the player placed (centre as fractions of width/height, size); the others use the default rows. */
+    private boolean[] keyPlaced = new boolean[0];
+    private float[] kfx = new float[0], kfy = new float[0], ksize = new float[0];
 
     void setKeys(java.util.List<Integer> codes) {
-        keyCodes = new int[codes.size()]; keyLabels = new String[codes.size()]; keyRects = new RectF[codes.size()]; keyPointers = new int[codes.size()];
-        for (int i = 0; i < keyCodes.length; i++) { keyCodes[i] = codes.get(i); keyLabels[i] = WolfKeys.label(keyCodes[i]); keyRects[i] = new RectF(); keyPointers[i] = -1; }
+        int n = codes.size();
+        keyCodes = new int[n]; keyLabels = new String[n]; keyRects = new RectF[n]; keyPointers = new int[n];
+        keyPlaced = new boolean[n]; kfx = new float[n]; kfy = new float[n]; ksize = new float[n];
+        for (int i = 0; i < n; i++) {
+            keyCodes[i] = codes.get(i); keyLabels[i] = WolfKeys.label(keyCodes[i]); keyRects[i] = new RectF(); keyPointers[i] = -1; ksize[i] = 1;
+            String[] v = store.get("v3.key." + keyCodes[i], "").split(",");
+            if (v.length == 3) try {
+                kfx[i] = clamp(Float.parseFloat(v[0]), 0, 1); kfy[i] = clamp(Float.parseFloat(v[1]), 0, 1);
+                ksize[i] = clamp(Float.parseFloat(v[2]), 0.5f, 2.5f); keyPlaced[i] = true;
+            } catch (NumberFormatException ignored) { }
+        }
         layoutKeys();
     }
 
     /**
-     * Key buttons in rows of three, centred under Cheats in the left margin and down to the stick (or D-pad); keys that
-     * do not fit there continue in rows above the face buttons on the right.
+     * Key buttons the player has not placed go in rows of three under the default Cheats place in the left margin,
+     * down to the default stick; keys that do not fit there continue in rows above the default face buttons. Only the
+     * default places are used, so moving another control never moves a key.
      */
     private void layoutKeys() {
         if (keyRects.length == 0) return;
         float s = unit * 0.085f, gap = s * 0.28f;
-        float leftX = cx(JOY), rightX = cx(FACE);
-        float top = pillRect(true).bottom + gap * 1.5f;
-        float walkTop = Math.min(visible[JOY] ? cy(JOY) - joyR() : h, visible[DPAD] ? cy(DPAD) - padR() : h);
+        float leftX = DEFAULTS[JOY][0] * w, rightX = DEFAULTS[FACE][0] * w, faceY = DEFAULTS[FACE][1] * h, faceSpan = unit * 0.058f * 2.5f;
+        float pillH = unit * 0.085f, pillY = DEFAULTS[CHEATS][1] * h;
+        float top = (cheatsShown ? pillY + pillH / 2 : pillY - pillH / 2) + gap * 1.5f;
+        float walkTop = DEFAULTS[JOY][1] * h - unit * 0.17f;
         int leftRows = Math.max(0, (int) ((walkTop - gap - top + gap) / (s + gap)));
         int leftCount = Math.min(keyRects.length, leftRows * 3);
         for (int i = 0; i < keyRects.length; i++) {
@@ -110,8 +132,11 @@ final class TouchPad {
             int k = left ? i : i - leftCount, n = left ? leftCount : keyRects.length - leftCount;
             int r = k / 3, c = k % 3, inRow = Math.min(3, n - r * 3);
             float rowW = inRow * s + (inRow - 1) * gap, x0 = (left ? leftX : rightX) - rowW / 2;
-            float y = left ? top + r * (s + gap) : cy(FACE) - faceSpan() - gap - (r + 1) * (s + gap) + gap;
-            keyRects[i].set(x0 + c * (s + gap), y, x0 + c * (s + gap) + s, y + s);
+            float y = left ? top + r * (s + gap) : faceY - faceSpan - gap - (r + 1) * (s + gap) + gap;
+            if (keyPlaced[i]) {
+                float ks = s * ksize[i], kx = kfx[i] * w, ky = kfy[i] * h;
+                keyRects[i].set(kx - ks / 2, ky - ks / 2, kx + ks / 2, ky + ks / 2);
+            } else keyRects[i].set(x0 + c * (s + gap), y, x0 + c * (s + gap) + s, y + s);
         }
     }
 
@@ -156,11 +181,14 @@ final class TouchPad {
                 fx[i] = clamp(Float.parseFloat(v[0]), 0, 1); fy[i] = clamp(Float.parseFloat(v[1]), 0, 1);
                 size[i] = clamp(Float.parseFloat(v[2]), 0.5f, 2.5f); visible[i] = !"0".equals(v[3]);
             } catch (NumberFormatException ignored) { }
+            // Saved by an earlier version at its default place, which is now under Settings.
+            if (i == MENU && Math.abs(fx[i] - 0.86f) < 0.001f && Math.abs(fy[i] - 0.12f) < 0.001f) { fx[i] = DEFAULTS[i][0]; fy[i] = DEFAULTS[i][1]; }
         }
     }
 
     private void save() {
         for (int i = 0; i < COUNT; i++) store.put("v3." + NAMES[i], fx[i] + "," + fy[i] + "," + size[i] + "," + (visible[i] ? 1 : 0));
+        for (int k = 0; k < keyCodes.length; k++) store.put("v3.key." + keyCodes[k], keyPlaced[k] ? kfx[k] + "," + kfy[k] + "," + ksize[k] : "");
     }
 
     String style() { return style; }
@@ -170,9 +198,11 @@ final class TouchPad {
 
     void startEditing() { reset(); editing = true; selected = -1; }
     boolean editing() { return editing; }
+    void finishEditing() { save(); editing = false; selected = -1; reset(); listener.editorClosed(); }
 
     private void resetLayout() {
         for (int i = 0; i < COUNT; i++) { fx[i] = DEFAULTS[i][0]; fy[i] = DEFAULTS[i][1]; size[i] = DEFAULTS[i][2]; visible[i] = DEFAULTS[i][3] != 0; }
+        for (int k = 0; k < keyPlaced.length; k++) { keyPlaced[k] = false; ksize[k] = 1; }
         layoutKeys();
     }
 
@@ -192,7 +222,7 @@ final class TouchPad {
         float bh = 40 * density, pad = 6 * density, gap = 4 * density, sep = 10 * density;
         label.setTextSize(14 * density);
         float[] bw = new float[5];
-        for (int i = 0; i < 5; i++) bw[i] = i < 2 ? bh * 1.15f : label.measureText(i == 2 ? "Joystick" : editLabels()[i]) + 32 * density;
+        for (int i = 0; i < 5; i++) bw[i] = i < 2 ? bh * 1.15f : Math.max(i == 2 ? label.measureText("Joystick") : 0, label.measureText(editLabels()[i])) + 32 * density;
         float total = pad * 2 + bw[0] + bw[1] + bw[2] + bw[3] + bw[4] + gap * 2 + sep * 2;
         float x = (w - total) / 2, top = 14 * density;
         editBar.set(x, top, x + total, top + bh + pad * 2);
@@ -203,11 +233,19 @@ final class TouchPad {
         }
     }
 
-    /** Options: a circle as tall as the pills, at their height, 28 dp from the right edge. */
+    private static String settingsLabel() { return AppLanguage.tr("Ajustes", "Settings"); }
+
+    /** Settings: across from Cheats, over the face buttons, as wide as its word needs (it does not move). Only the icon,
+     * in the corner, when the player has placed another button there. */
     private void layoutGear() {
-        RectF m = pillRect(false);
-        float d = m.height(), right = w - 28 * density;
-        tools.set(right - d, m.centerY() - d / 2, right, m.centerY() + d / 2);
+        float d = unit * 0.085f, y = DEFAULTS[CHEATS][1] * h, margin = 12 * density;
+        label.setTextSize(d * 0.38f);
+        float half = Math.max(unit * 0.21f, label.measureText(settingsLabel()) + d * 1.1f) / 2;
+        float x = Math.min(DEFAULTS[FACE][0] * w, w - margin - half);
+        tools.set(x - half, y - d / 2, x + half, y + d / 2);
+        toolsIconOnly = RectF.intersects(tools, pillRect(false)) || cheatsShown && RectF.intersects(tools, pillRect(true));
+        for (int i = 0; i < keyRects.length && !toolsIconOnly; i++) toolsIconOnly = RectF.intersects(tools, keyRects[i]);
+        if (toolsIconOnly) tools.set(w - 28 * density - d, y - d / 2, w - 28 * density, y + d / 2);
     }
 
     private float cx(int i) { return fx[i] * w; }
@@ -222,10 +260,11 @@ final class TouchPad {
     private float faceY(int b) { return cy(FACE) + FACE_POS[b][1] * faceOffset(); }
     private boolean faceUsed(int b) { return true; }
     private RectF menuRect() { return pillRect(false); }
-    /** Menú (right, movable) and Cheats (left: same height and size, over the stick's column like the key buttons). */
+    /** Menú and Cheats: two buttons, each placed and sized on its own. */
     private RectF pillRect(boolean cheatsPill) {
-        float mw = unit * 0.21f * size[MENU], mh = unit * 0.085f * size[MENU];
-        float x = cheatsPill ? cx(JOY) : cx(MENU), y = cy(MENU);
+        int i = cheatsPill ? CHEATS : MENU;
+        float mw = unit * 0.21f * size[i], mh = unit * 0.085f * size[i];
+        float x = cx(i), y = cy(i);
         return new RectF(x - mw / 2, y - mh / 2, x + mw / 2, y + mh / 2);
     }
     /** Hit radius of a control (generous: fingers are wider than the drawing). */
@@ -234,11 +273,14 @@ final class TouchPad {
             case JOY: return joyR() * 1.5f;
             case DPAD: return padR() * 1.2f;
             case MENU: return menuRect().width() * 0.65f;
+            case CHEATS: return pillRect(true).width() * 0.65f;
             default: return faceSpan() * 1.15f;
         }
     }
 
-    private int alpha(float a) { return Math.round(clamp(a * opacity / 100f, 0, 255)); }
+    /** Opacity 0 hides the controls: only Menu, Cheats and the gear stay, drawn at 75 %, and taps go to the game. */
+    private boolean bare() { return opacity == 0 && !editing; }
+    private int alpha(float a) { return Math.round(clamp(a * (opacity == 0 ? 75 : opacity) / 100f, 0, 255)); }
     private int withAlpha(int color, float a) { return Color.argb(alpha(a), Color.red(color), Color.green(color), Color.blue(color)); }
 
     // ---------------------------------------------------------------- drawing
@@ -249,11 +291,14 @@ final class TouchPad {
             fill.setColor(Color.argb(90, 0, 0, 0));
             c.drawRect(0, 0, w, h, fill);
         }
-        if (visible[JOY]) stick(c, mando);
-        if (visible[DPAD]) dpad(c, mando);
-        for (int b = 0; b < 4; b++) if (faceUsed(b) || editing) faceButton(c, b, mando);
+        boolean bare = bare();
+        if (visible[JOY] && !bare) stick(c, mando);
+        if (visible[DPAD] && !bare) dpad(c, mando);
+        if (!bare) for (int b = 0; b < 4; b++) if (faceUsed(b) || editing) faceButton(c, b, mando);
         menuButton(c, mando);
-        if (!editing) { keyButtons(c, mando); pill(c, mando, pillRect(true), cheatsPointer >= 0, null, "Cheats", false); gear(c); }
+        if (!bare) keyButtons(c, mando);
+        if (cheatsShown && !bare) pill(c, mando, pillRect(true), cheatsPointer >= 0, null, AppLanguage.tr("Cheats", "Cheats"), false);
+        if (!editing) gear(c, mando);
         if (editing) editorOverlay(c);
     }
 
@@ -298,12 +343,7 @@ final class TouchPad {
         stroke.setStrokeWidth(1.5f * density); stroke.setColor(mando ? withAlpha(BORDER, 230 * dim) : Color.argb(alpha(180 * dim), 255, 255, 255));
         c.drawPath(outline, stroke);
         for (int i = 0; i < 4; i++) {
-            boolean on = padPointer >= 0 && dirActive(i);
-            if (on) {
-                fill.setColor(mando ? withAlpha(SURFACE_ON, 250) : Color.argb(alpha(140), 255, 255, 255));
-                float ax = x + PAD_DIR[i][0] * r * 0.62f, ay = y + PAD_DIR[i][1] * r * 0.62f, half = arm * 0.95f;
-                c.drawRoundRect(new RectF(ax - half, ay - half, ax + half, ay + half), arm * 0.3f, arm * 0.3f, fill);
-            }
+            boolean on = padPointer >= 0 && dirActive(i); // held: only the arrow changes colour
             arrow(c, x + PAD_DIR[i][0] * r * 0.66f, y + PAD_DIR[i][1] * r * 0.66f, PAD_DIR[i][0], PAD_DIR[i][1], arm * 0.38f, on,
                 mando ? withAlpha(MUTED, 220 * dim) : Color.argb(alpha(210 * dim), 255, 255, 255));
         }
@@ -332,9 +372,12 @@ final class TouchPad {
 
     private void menuButton(Canvas c, boolean mando) { pill(c, mando, menuRect(), menuPointer >= 0, null, AppLanguage.tr("Menú", "Menu"), true); }
 
-    /** Pill with an icon (null: the three-line menu glyph) and a label, centred together. */
+    /** Corners of Menú, Cheats and the gear, by their height: about 8 dp at the default size. */
+    private static final float CORNER = 0.24f;
+
+    /** Button with an icon (null: the three-line menu glyph) and a label, centred together. */
     private void pill(Canvas c, boolean mando, RectF m, boolean on, Path icon, String text, boolean withIcon) {
-        surface(c, mando, on, 1, m, m.height() / 2);
+        surface(c, mando, on, 1, m, m.height() * CORNER);
         int ink = mando ? withAlpha(TEXT, 245) : Color.argb(alpha(240), 255, 255, 255);
         label.setTextSize(m.height() * 0.38f);
         float is = withIcon ? m.height() * 0.42f : 0, gap = withIcon ? m.height() * 0.2f : 0, tw = label.measureText(text);
@@ -370,27 +413,24 @@ final class TouchPad {
         }
     }
 
-    /** Options: the Flex settings icon in a rounded square, top-right corner. */
-    private void gear(Canvas c) {
+    /** Settings: its icon and its name, in the look of Menú. */
+    private void gear(Canvas c, boolean mando) {
         layoutGear();
-        float round = tools.height() / 2;
-        fill.setColor(withAlpha(SURFACE, 215));
-        c.drawRoundRect(tools, round, round, fill);
-        stroke.setStrokeWidth(1.5f * density); stroke.setColor(withAlpha(BORDER, 230));
-        c.drawRoundRect(tools, round, round, stroke);
+        if (!toolsIconOnly) { pill(c, mando, tools, false, SETTINGS, settingsLabel(), true); return; }
+        surface(c, mando, false, 1, tools, tools.height() * CORNER);
         float is = tools.height() * 0.42f;
-        icon(c, SETTINGS, tools.centerX() - is / 2, tools.centerY() - is / 2, is, withAlpha(TEXT, 240));
+        icon(c, SETTINGS, tools.centerX() - is / 2, tools.centerY() - is / 2, is, mando ? withAlpha(TEXT, 240) : Color.argb(alpha(240), 255, 255, 255));
     }
 
     /** Editor: an outline around each control (accent on the selected one), the toolbar and a one-line hint. */
     private void editorOverlay(Canvas c) {
-        for (int i = 0; i < COUNT; i++) {
-            if (!visible[i]) continue;
+        for (int i = 0; i < COUNT + keyRects.length; i++) {
+            if (i < COUNT && (!visible[i] || i == CHEATS && !cheatsShown)) continue;
             RectF b = bounds(i);
             boolean sel = i == selected;
             stroke.setStrokeWidth((sel ? 2.5f : 1.5f) * density);
             stroke.setColor(sel ? Color.rgb(255, 112, 32) : Color.argb(150, 161, 161, 170));
-            c.drawRoundRect(b, 16 * density, 16 * density, stroke);
+            c.drawRoundRect(b, (i >= COUNT ? 10 : 16) * density, (i >= COUNT ? 10 : 16) * density, stroke);
         }
         float round = editBar.height() / 2;
         fill.setColor(Color.argb(245, 24, 24, 27));
@@ -424,19 +464,18 @@ final class TouchPad {
 
     /** Square around a control (the pill's own rectangle for Menú). */
     private RectF bounds(int i) {
-        if (i == MENU) { RectF m = menuRect(); m.inset(-6 * density, -6 * density); return m; }
+        if (i >= COUNT) { RectF k = new RectF(keyRects[i - COUNT]); k.inset(-4 * density, -4 * density); return k; }
+        if (i == MENU || i == CHEATS) { RectF m = pillRect(i == CHEATS); m.inset(-6 * density, -6 * density); return m; }
         float r = i == JOY ? joyR() + 8 * density : i == DPAD ? padR() + 8 * density : faceSpan() + 8 * density;
         return new RectF(cx(i) - r, cy(i) - r, cx(i) + r, cy(i) + r);
     }
 
+    /** Arrow of the stick and the D-pad, centred at (x, y) and turned towards (dx, dy); 3 s wide. */
     private void arrow(Canvas c, float x, float y, float dx, float dy, float s, boolean on, int color) {
-        Path p = new Path();
-        p.moveTo(x + dx * s, y + dy * s);
-        p.lineTo(x - dx * s + dy * s, y - dy * s + dx * s);
-        p.lineTo(x - dx * s - dy * s, y - dy * s - dx * s);
-        p.close();
-        fill.setColor(on ? withAlpha(ACCENT, 255) : color);
-        c.drawPath(p, fill);
+        c.save(); c.translate(x, y);
+        c.rotate(dx > 0 ? 90 : dx < 0 ? -90 : dy > 0 ? 180 : 0);
+        icon(c, ARROW, -1.5f * s, -1.5f * s, 3 * s, on ? withAlpha(ACCENT, 255) : color);
+        c.restore();
     }
 
     private boolean dirActive(int i) { return dirX == PAD_DIR[i][0] && dirY == PAD_DIR[i][1] && (dirX != 0 || dirY != 0); }
@@ -483,8 +522,9 @@ final class TouchPad {
         int best = -1; float bestD = Float.MAX_VALUE;
         for (int i = 0; i < COUNT; i++) {
             if (!visible[i] && !includeHidden) continue;
+            if (i == CHEATS && (!editing || !cheatsShown)) continue; // in play its pill is checked first
             float d = dist(x, y, cx(i), cy(i));
-            if (i == MENU) { RectF m = menuRect(); m.inset(-8 * density, -8 * density); if (!m.contains(x, y)) continue; }
+            if (i == MENU || i == CHEATS) { RectF m = pillRect(i == CHEATS); m.inset(-8 * density, -8 * density); if (!m.contains(x, y)) continue; }
             else if (d > reach(i)) continue;
             if (d < bestD) { bestD = d; best = i; }
         }
@@ -514,10 +554,10 @@ final class TouchPad {
                 int id = e.getPointerId(index);
                 if (tools.contains(x, y)) { listener.pressed(); listener.tools(); return true; }
                 RectF cp = pillRect(true); cp.inset(-8 * density, -8 * density);
-                if (cp.contains(x, y)) { listener.pressed(); cheatsPointer = id; listener.cheats(); return true; }
-                int key = keyAt(x, y);
+                if (cheatsShown && !bare() && cp.contains(x, y)) { listener.pressed(); cheatsPointer = id; listener.cheats(); return true; }
+                int key = bare() ? -1 : keyAt(x, y);
                 if (key >= 0) { if (keyPointers[key] < 0) { keyPointers[key] = id; listener.pressed(); listener.keyDown(keyCodes[key]); } return true; }
-                int face = visible[FACE] ? faceAt(x, y) : -1;
+                int face = visible[FACE] && !bare() ? faceAt(x, y) : -1;
                 if (face >= 0) {
                     listener.pressed();
                     facePointer[face] = id;
@@ -527,6 +567,7 @@ final class TouchPad {
                     return true;
                 }
                 int control = controlAt(x, y, false);
+                if (bare() && control != MENU) control = -1;
                 if (control == MENU || control == DPAD || control == JOY) listener.pressed();
                 switch (control) {
                     case MENU: menuPointer = id; listener.menu(); break;
@@ -552,7 +593,12 @@ final class TouchPad {
                 if (id == padPointer || id == -2) { padPointer = -1; setDirection(0, 0); }
                 if (id == menuPointer || id == -2) menuPointer = -1;
                 if (id == cheatsPointer || id == -2) cheatsPointer = -1;
-                if (id == mousePointer || id == -2) { mousePointer = -1; listener.release(); }
+                if (id == mousePointer || id == -2) {
+                    // UP can carry a newer position than the last MOVE.
+                    if (id != -2) listener.drag(e.getX(index), e.getY(index));
+                    mousePointer = -1;
+                    listener.release();
+                }
                 releaseFace(id);
                 for (int k = 0; k < keyPointers.length; k++) if (id == keyPointers[k] || id == -2) releaseKey(k);
                 if (action == MotionEvent.ACTION_UP) reset();
@@ -568,20 +614,21 @@ final class TouchPad {
             case MotionEvent.ACTION_DOWN: {
                 float x = e.getX(), y = e.getY();
                 for (int i = 0; i < editButtons.length; i++) if (editButtons[i].contains(x, y)) { editAction(i); return true; }
-                selected = controlAt(x, y, false);
-                if (selected >= 0) { dragPointer = e.getPointerId(0); dragDX = cx(selected) - x; dragDY = cy(selected) - y; }
+                int key = keyAt(x, y);
+                selected = key >= 0 ? COUNT + key : controlAt(x, y, false);
+                if (selected >= 0) { dragPointer = e.getPointerId(0); dragDX = selX() - x; dragDY = selY() - y; }
                 return true;
             }
             case MotionEvent.ACTION_POINTER_DOWN:
-                if (selected >= 0 && e.getPointerCount() == 2) { pinchStart = spacing(e); pinchSize = size[selected]; dragPointer = -1; }
+                if (selected >= 0 && e.getPointerCount() == 2) { pinchStart = spacing(e); pinchSize = selSize(); dragPointer = -1; }
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (selected < 0) return true;
                 if (e.getPointerCount() >= 2 && pinchStart > 0) {
-                    size[selected] = clamp(pinchSize * spacing(e) / pinchStart, 0.5f, 2.5f);
+                    setSelSize(pinchSize * spacing(e) / pinchStart);
                 } else if (dragPointer >= 0) {
                     int i = e.findPointerIndex(dragPointer);
-                    if (i >= 0) { fx[selected] = clamp((e.getX(i) + dragDX) / w, 0.02f, 0.98f); fy[selected] = clamp((e.getY(i) + dragDY) / h, 0.04f, 0.98f); }
+                    if (i >= 0) setSelPos(clamp((e.getX(i) + dragDX) / w, 0.02f, 0.98f), clamp((e.getY(i) + dragDY) / h, 0.04f, 0.98f));
                 }
                 if (selected == JOY) { knobX = cx(JOY); knobY = cy(JOY); }
                 layoutKeys();
@@ -598,8 +645,8 @@ final class TouchPad {
 
     private void editAction(int i) {
         switch (i) {
-            case 0: if (selected >= 0) size[selected] = clamp(size[selected] - 0.1f, 0.5f, 2.5f); break;
-            case 1: if (selected >= 0) size[selected] = clamp(size[selected] + 0.1f, 0.5f, 2.5f); break;
+            case 0: if (selected >= 0) setSelSize(selSize() - 0.1f); break;
+            case 1: if (selected >= 0) setSelSize(selSize() + 0.1f); break;
             case 2: { // swap stick and D-pad in the same place: one way to walk at a time
                 int from = visible[JOY] ? JOY : DPAD, to = from == JOY ? DPAD : JOY;
                 fx[to] = fx[from]; fy[to] = fy[from];
@@ -607,10 +654,23 @@ final class TouchPad {
                 if (selected == from) selected = to;
             } break;
             case 3: resetLayout(); selected = -1; break;
-            case 4: save(); editing = false; selected = -1; reset(); listener.editorClosed(); break;
+            case 4: finishEditing(); break;
         }
         knobX = cx(JOY); knobY = cy(JOY);
         layoutKeys();
+    }
+
+    // The selected control in the editor: a pad control (index < COUNT) or a key button (COUNT + key).
+    private float selX() { return selected >= COUNT ? keyRects[selected - COUNT].centerX() : cx(selected); }
+    private float selY() { return selected >= COUNT ? keyRects[selected - COUNT].centerY() : cy(selected); }
+    private float selSize() { return selected >= COUNT ? ksize[selected - COUNT] : size[selected]; }
+    private void placeKey(int k) { if (!keyPlaced[k]) { kfx[k] = keyRects[k].centerX() / w; kfy[k] = keyRects[k].centerY() / h; keyPlaced[k] = true; } }
+    private void setSelSize(float v) {
+        v = clamp(v, 0.5f, 2.5f);
+        if (selected >= COUNT) { placeKey(selected - COUNT); ksize[selected - COUNT] = v; } else size[selected] = v;
+    }
+    private void setSelPos(float x, float y) {
+        if (selected >= COUNT) { int k = selected - COUNT; keyPlaced[k] = true; kfx[k] = x; kfy[k] = y; } else { fx[selected] = x; fy[selected] = y; }
     }
 
     private static float spacing(MotionEvent e) { return (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); }

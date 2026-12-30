@@ -22,6 +22,10 @@ final class ScreenTone {
         start = flashStart = 0; time = flashTime = 0;
     }
 
+    /** Colours the screen has or is going to, as a save keeps them (0..200). */
+    int[] target() { return new int[]{Math.round(to[0]), Math.round(to[1]), Math.round(to[2])}; }
+    void set(int channel, int value) { from[channel] = to[channel] = Math.max(0, Math.min(200, value)); }
+
     /** packed: byte 0 red, 1 green, 2 blue, 3 flash flag (editor: "Adjust Color: (Flash) R G B / n Frames"). */
     void command(int packed, int duration, long frame) {
         boolean isFlash = (packed >>> 24) != 0;
@@ -49,7 +53,7 @@ final class ScreenTone {
 
     /** The original renderer truncates the opacity before blending, even on the command tick. */
     int flashOpacity(long frame) {
-        long e = frame - flashStart + 1;
+        long e = frame - flashStart + FrameStep.step;
         if (flashTime <= 0 || e < 1 || e > flashTime) return 0;
         return (int) ((flashTime + 1L - e) * 255 / (flashTime + 1L));
     }

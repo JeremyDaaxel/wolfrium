@@ -6,7 +6,7 @@ import Icon from './Icon.jsx';
 import { cheatFields, filterFields } from './cheatFields.js';
 import { pictureUrl } from './wolf.jsx';
 import './cheats.css';
-import { es, t } from './i18n.js';
+import { lang, t } from './i18n.js';
 
 const searchIcon = ({ className }) => <Icon className={className} name="search" size={18} />;
 const valid = text => /^-?\d+$/.test(text) && Number(text) >= -2147483648 && Number(text) <= 2147483647;
@@ -48,6 +48,7 @@ export default function Cheats({ spec, open, close, reply }) {
   const scroller = useRef(null);
   const drawer = useRef(null);
   const applying = useRef(false);
+  const handle = useRef(null);
   const source = spec.sources[spec.selected];
   const live = spec.selected === 0;
   const fields = useMemo(() => cheatFields(spec), [spec]);
@@ -64,7 +65,7 @@ export default function Cheats({ spec, open, close, reply }) {
     else close({ id: action });
   };
   const back = () => {
-    if (view !== 'list') setView('list');
+    if (view !== 'list' && view !== 'sources') setView('list');
     else leave('__dismiss'); // opened from the pad's Trucos button: back returns to the game
   };
   useEffect(() => {
@@ -94,6 +95,16 @@ export default function Cheats({ spec, open, close, reply }) {
   }, [query]);
 
   const list = view === 'list';
+  // The same buttons as the game's options: the values, and which save they come from.
+  const TABS = [['list', t('Valores', 'Values')], ['sources', t('Partidas', 'Saves')]];
+  const tabbed = list || view === 'sources';
+  const moveTab = e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const next = list ? 1 : 0;
+    setView(TABS[next][0]);
+    e.currentTarget.children[next].focus();
+  };
   const confirm = {
     restore: [t('Restaurar copia', 'Restore backup'), t('El archivo volverá al estado anterior a la última edición. Su versión actual quedará como copia.',
       'The file goes back to how it was before the last edit. Its current version is kept as the backup.'), t('Restaurar', 'Restore')],
@@ -104,45 +115,51 @@ export default function Cheats({ spec, open, close, reply }) {
         + t('Se guardará una copia del archivo anterior. Carga la partida editada antes de volver a guardar desde el juego.', 'A backup of the previous file is kept. Load the edited save before saving again in the game.'),
       live ? t('Aplicar', 'Apply') : t('Guardar', 'Save')],
   }[view];
+  const duration = open ? 0.22 : 0.15; // as the game's options
   return (
-    <div className="fixed inset-0 z-20 flex justify-start bg-black/40" onKeyDown={e => { if (e.key === 'Escape') back(); }}
-      onClick={e => { if (e.target === e.currentTarget) list ? leave('__dismiss') : back(); }}>
+    <div className="fixed inset-0 z-20 flex justify-start" onKeyDown={e => { if (e.key === 'Escape') back(); }}>
+      <motion.div aria-hidden="true" className="absolute inset-0 bg-black/40" onClick={back}
+        initial={{ opacity: 0 }} animate={{ opacity: open ? 1 : 0 }} transition={{ duration }} />
       <motion.aside ref={drawer} role="dialog" aria-modal="true" aria-label="Cheats"
         className="game-drawer cheat-drawer relative flex min-h-0 flex-col bg-surface text-ink"
-        initial={{ x: '-100%' }} animate={{ x: open ? '0%' : '-100%' }} transition={{ duration: open ? .2 : .15 }}>
-        <header className="flex shrink-0 items-center gap-3">
-          {view === 'list'
-            ? <img src={pictureUrl(spec.image || 'wolf')} alt="" className="size-10 shrink-0 rounded-xl object-cover" />
-            : <button aria-label={t('Volver', 'Back')} className="-ml-2 grid size-10 shrink-0 place-items-center rounded-xl active:bg-raised" onClick={back}>
+        initial={{ x: '-100%' }} animate={{ x: open ? '0%' : '-100%' }} transition={{ duration, ease: [0.2, 0.8, 0.2, 1] }}>
+        <header className="flex shrink-0 items-center gap-3" onPointerDown={e => {
+          if (e.isPrimary) handle.current = [e.clientX, e.clientY];
+        }} onPointerCancel={() => { handle.current = null; }} onPointerUp={e => {
+          const start = handle.current;
+          handle.current = null;
+          if (start && start[0] - e.clientX > 64 && Math.abs(e.clientY - start[1]) < 36) leave('__dismiss');
+        }}>
+          {tabbed
+            ? <img src={pictureUrl(spec.image || 'wolf')} alt="" className="size-8 shrink-0 rounded-lg object-cover" />
+            : <button aria-label={t('Volver', 'Back')} className="grid size-8 shrink-0 place-items-center rounded-lg active:bg-raised" onClick={back}>
                 <Icon name="back" size={20} />
               </button>}
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <h1 className="text-lg font-bold leading-tight">Cheats</h1>
-              <span className="truncate text-xs font-medium text-ink-2">{spec.game}</span>
+            <div className="flex items-baseline gap-x-2">
+              <h1 className="shrink-0 text-[15px] font-bold leading-tight">{t('Cheats', 'Cheats')}</h1>
+              <span className="min-w-0 truncate text-xs font-medium text-ink-2">{spec.game}</span>
             </div>
-            <button className="cheat-source" onClick={() => setView('sources')} disabled={!list}
-              aria-label={t('Elegir partida, ', 'Choose save, ') + source.name}>
-              <span className="truncate">{sourceName(source)}</span>
-              {list && <Icon name="chevron" size={14} className="rotate-90" />}
-            </button>
+            <p className="truncate text-[11.5px] text-ink-2">{sourceName(source)}</p>
           </div>
-          <button aria-label={t('Cerrar trucos', 'Close cheats')} className="game-close" onClick={() => leave('__dismiss')}><Icon name="x" size={18} /></button>
         </header>
+        {tabbed && <div className="game-tabs" role="tablist" onKeyDown={moveTab}>
+          {TABS.map(([id, label]) => (
+            <button key={id} role="tab" id={'cheat-tab-' + id} aria-selected={view === id} tabIndex={view === id ? 0 : -1} onClick={() => setView(id)}>{label}</button>
+          ))}
+        </div>}
         <div className="cheat-body" hidden={!list}>
           <Input value={query} onChange={setQuery} placeholder={t('Buscar dinero, HP, nivel o valor', 'Search money, HP, level or value')} aria-label={t('Buscar variable', 'Search variable')}
             leadingIcon={searchIcon} fieldClassName="h-11 rounded-xl" />
           <div className="cheat-results" ref={scroller}>
             {spec.status && <p role="status" className="mb-2 text-sm font-medium text-ink">{spec.status}</p>}
             {spec.error ? <p role="alert">{spec.error}</p> : <>
-              <p className="pt-2 text-xs text-ink-2">{filtered.length} {t('resultados', 'results')}</p>
+              <p className="cheat-count">{filtered.length} {t('resultados', 'results')}</p>
               {filtered.slice(0,limit).map(it => (
-                <button className="cheat-row" key={it.id} onClick={() => { setField(it); setView('edit'); }}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{it.title}</span>
-                    <span className="block truncate text-xs text-ink-2">{it.detail}</span>
-                  </span>
-                  <span className="cheat-value">{changes[it.id] != null ? itemChange(it,changes) : it.value}</span>
+                <button className="game-setting game-setting-label" key={it.id} onClick={() => { setField(it); setView('edit'); }}>
+                  <RowText title={it.title} detail={it.detail} />
+                  <Value it={it} changes={changes} />
+                  <Icon name="chevron" size={15} className="text-ink-muted" />
                 </button>
               ))}
               {!filtered.length && <p className="pt-3 text-sm text-ink-2">{t('Prueba con otro nombre o con el valor actual en el juego.', 'Try another name or the current value in the game.')}</p>}
@@ -156,19 +173,18 @@ export default function Cheats({ spec, open, close, reply }) {
             {t('Revisar cambios', 'Review changes')} ({count})
           </Button> : <Button variant="secondary" className="min-h-11 w-full" onClick={() => setView('restore')}>{t('Restaurar copia', 'Restore backup')}</Button>}
         </div>}
-        {view === 'sources' && <div className="cheat-page">
-          <h2 className="font-semibold">{t('Elegir partida', 'Choose save')}</h2>
+        {view === 'sources' && <div className="game-settings" role="tabpanel" aria-labelledby="cheat-tab-sources">
           {spec.sources.map((s,i) => (
-            <button key={i} className="cheat-row" onClick={() => {
+            <button key={i} className="game-setting game-setting-label" aria-current={i === spec.selected || undefined} onClick={() => {
               if (i === spec.selected) setView('list');
               else if (count) { setExit(i); setView('discard'); }
               else send({id:'source',index:i});
             }}>
-              <Icon name={s.system ? 'settings' : i === 0 ? 'gamepad' : 'folder'} size={20} />
+              <Icon name={s.system ? 'settings' : i === 0 ? 'gamepad' : 'folder'} size={18} />
               <span className="min-w-0 flex-1">
-                <span className="block break-all font-medium">{sourceName(s)}</span>
-                <span className="block text-xs text-ink-2">{i === 0 ? t('Cambios en vivo', 'Live changes') :
-                  new Date(s.modified).toLocaleString(es() ? 'es-PE' : 'en-US', { dateStyle:'medium', timeStyle:'short' })}</span>
+                <span className="block break-all text-base">{sourceName(s)}</span>
+                <span className="block text-sm">{i === 0 ? t('Cambios en vivo', 'Live changes') :
+                  new Date(s.modified).toLocaleString(lang() === 'es' ? 'es-PE' : lang() === 'en' ? 'en-US' : lang(), { dateStyle:'medium', timeStyle:'short' })}</span>
               </span>
               {i === spec.selected && <Icon name="check" className="text-accent" />}
             </button>
@@ -186,9 +202,9 @@ export default function Cheats({ spec, open, close, reply }) {
           <h2 className="font-semibold">{confirm[0]}</h2>
           <p className="mt-1 text-sm text-ink-2">{confirm[1]}</p>
           {view === 'apply' && fields.filter(it => changes[it.id] != null).map(it => (
-            <div className="cheat-row" key={it.id}>
-              <span className="min-w-0 flex-1">{it.title}<span className="block text-xs text-ink-2">{it.detail}</span></span>
-              <span className="cheat-value">{itemChange(it,changes)}</span>
+            <div className="game-setting game-setting-label" key={it.id}>
+              <RowText title={it.title} detail={it.detail} />
+              <Value it={it} changes={changes} />
             </div>
           ))}
           <div className="cheat-buttons">
@@ -206,6 +222,17 @@ export default function Cheats({ spec, open, close, reply }) {
   );
 }
 
-function itemChange(it,changes) {
-  return <><span className="text-ink-2">{it.value} → </span>{changes[it.id]}</>;
+function RowText({ title, detail }) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-base">{title}</span>
+      <span className="block truncate text-sm">{detail}</span>
+    </span>
+  );
+}
+
+function Value({ it, changes }) {
+  const next = changes[it.id];
+  return next == null ? <span className="game-count cheat-value">{it.value}</span>
+    : <span className="game-count cheat-value cheat-changed">{it.value} → {next}</span>;
 }

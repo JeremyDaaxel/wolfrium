@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug builds only: the Retrom lab engine serves the game from a local server bound to 127.0.0.1.
+         Release builds do not package that engine; they ask for network access only to send an error report. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+</manifest>

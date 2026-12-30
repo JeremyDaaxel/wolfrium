@@ -1,0 +1,84 @@
+// Se ejecuta antes que el juego (opcion -startup). Prepara lo que un juego de Kirikiri 2 espera y luego lo arranca.
+class WolfKiri
+{
+	var exe, incluidos, enlaza, desenlaza, showModal, hueco, registro, guardaRegistro, escribeRegistro, fstat, getTime, fechas, borra, dibujo, trae, puestos;
+	var listo = false; // startup.tjs ha terminado: antes, los datos del juego pueden estar a medias
+	var base; // carpeta de estos guiones
+	function WolfKiri(b) { base = b; }
+
+	// Anade a una clase del motor lo que le falte. Las funciones se ejecutan sobre el objeto que las llama.
+	function falta(c, n) { try { return typeof c[n] == "undefined"; } catch (e) { return false; } } // existe, pero pide un objeto
+	function pone(c, l)
+	{
+		var a = []; a.assign(l);
+		for (var i = 0; i < a.count; i += 2) if (falta(c, a[i])) c[a[i]] = typeof a[i + 1] == "Object" && a[i + 1] instanceof "Function" ? a[i + 1] incontextof null : a[i + 1];
+	}
+	function rellena(dll) { (hueco[dll] incontextof global)(); } // sin contexto, sus nombres se buscarian en el diccionario
+	function vacias(c, l) { for (var i = 0; i < l.count; i++) if (falta(c, l[i])) c[l[i]] = function {} incontextof null; }
+
+	// Opciones de un menu: [numero, texto, activa, marcada, tiene hijos] de las visibles; ruta = posiciones desde la raiz
+	function nodo(ruta)
+	{
+		var n = Window.mainWindow.menu;
+		for (var i = 0; i < ruta.count; i++) n = n.children[ruta[i]];
+		return n;
+	}
+	function menu(ruta*)
+	{
+		var h = nodo(ruta).children, r = [];
+		for (var i = 0; i < h.count; i++) r.add([i, h[i].caption, h[i].enabled, h[i].checked, h[i].children.count > 0]) if (h[i].visible);
+		return r;
+	}
+	// Todo el menu en texto para la app, una linea por opcion: ruta, activa, marcada, tiene hijos y texto separados por tabuladores
+	function texto(padre = Window.mainWindow.menu, antes = "")
+	{
+		var h = padre.children, r = "";
+		for (var i = 0; i < h.count; i++)
+		{
+			var m = h[i];
+			if (!m.visible) continue;
+			var t = m.caption.replace(/[\t\r\n]+/g, " "), ruta = antes + i;
+			r += ruta + "\t" + (m.enabled ? 1 : 0) + "\t" + (m.checked ? 1 : 0) + "\t" + (m.children.count > 0 ? 1 : 0) + "\t" + t + "\n";
+			if (m.children.count > 0 && m.enabled) r += texto(m, ruta + ",");
+		}
+		return r;
+	}
+	function pulsa(ruta*)
+	{
+		for (var n = nodo(ruta); n !== null; n = n.parent) if (!n.enabled) return false;
+		nodo(ruta).fireClick();
+		return true;
+	}
+
+	// Lo que KAG guarda al cerrar su ventana: galeria, texto leido y ajustes. Android puede cerrar una app en segundo plano sin avisar
+	function guarda()
+	{
+		var v = Window.mainWindow;
+		if (listo && v !== null && typeof v.saveSystemVariables != "undefined") v.saveSystemVariables();
+	}
+	// El sistema cierra la app: como en Windows al aceptar el cierre, la ventana principal termina (finalize), sin preguntar
+	function cierra()
+	{
+		var v = Window.mainWindow;
+		if (!listo || v === null) return;
+		try { guarda(); } catch (e) { Debug.message("Wolfrium: al guardar, " + e.message); }
+		invalidate v;
+	}
+}
+global.WolfKiri = new WolfKiri(System.getArgument("-wolfkiri"));
+
+Plugins.link("wolfkiri.dll");
+{
+	var r = System.getArgument("-reglaxp3"); // sin ella, los XP3 no estan cifrados
+	if (r !== void && r != "" && !Storages.reglaXP3(r)) System.inform("Wolfrium: regla de cifrado desconocida " + r);
+}
+// Nombre del .exe original: los juegos buscan junto a el su .cf y otros archivos con el mismo nombre
+WolfKiri.exe = System.getArgument("-exejuego");
+if (WolfKiri.exe !== void && WolfKiri.exe != "")
+{
+	property _wk_exe { getter { return System.exePath + WolfKiri.exe; } }
+	&System.exeName = &_wk_exe;
+}
+Scripts.execStorage(global.WolfKiri.base + "compat.tjs");
+Scripts.execStorage("startup.tjs");
+WolfKiri.listo = true;

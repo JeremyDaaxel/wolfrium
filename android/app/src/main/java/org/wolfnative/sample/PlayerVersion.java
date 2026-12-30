@@ -62,13 +62,19 @@ public final class PlayerVersion {
                 int major=word(bytes,fixed+10);
                 if (word(bytes,fixed)!=0x04bd || word(bytes,fixed+2)!=0xfeef || (major!=2 && major!=3)) continue;
                 int minor=word(bytes,fixed+8);
-                if (minor >= 1000) continue;
+                if (major == 3 && minor >= 1000) continue;
                 // The 2.24 Windows resource reports 222 in Sys115 (including
                 // older Game.dat files without a version). Only map verified pairs.
-                if (major==2 && minor!=24 && minor!=20) continue;
+                int reported;
+                if (major == 3) reported = 300 + minor / 10;
+                else if (minor == 20) reported = 220;
+                else if (minor == 24) reported = 222;
+                else if (minor == 27) reported = 225;
+                else if (minor == 2961) reported = 229;
+                else continue;
                 int limit = Math.min(end, i-6+Math.min(overlap,word(bytes,i-6)));
                 for (int j=fixed+52; j+PLAYER.length<=limit; j+=2)
-                    if (matches(bytes,j,PLAYER)) return major==3 ? 300+(minor/10) : minor==24 ? 222 : 220;
+                    if (matches(bytes,j,PLAYER)) return reported;
             }
             saved=Math.min(overlap,end);
             System.arraycopy(bytes,end-saved,bytes,0,saved);

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/wolfrium-banner.png" alt="Wolfrium — Beta available now" width="100%">
+  <img src="assets/wolfrium-banner.png" alt="Wolfrium" width="100%">
 </p>
 
 <p align="center">
@@ -9,102 +9,132 @@
 <h1 align="center">Wolfrium</h1>
 
 <p align="center">
-  <b>WOLF RPG emulator / player for Android.</b> Play <b>WOLF RPG Editor</b> (ウディタ) games natively on your phone.<br>
-  No Windows emulation, no containers, no setup. A faster alternative to Winlator.
+  <b>Open-source WOLF RPG player for Android.</b> Play <b>WOLF RPG Editor</b> (ウディタ) games natively on your phone.<br>
+  No Windows emulation, no containers, no setup.
 </p>
 
 <p align="center">
-  <img alt="Status" src="https://img.shields.io/badge/status-beta-orange">
-  <img alt="Android" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
-  <img alt="WOLF 1 and 2" src="https://img.shields.io/badge/WOLF%201%20%26%202-best%20support-green">
-  <img alt="WOLF 3" src="https://img.shields.io/badge/WOLF%203-in%20development-yellow">
+  <a href="https://github.com/JeremyDaaxel/wolfrium/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JeremyDaaxel/wolfrium?label=download&color=orange"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
+  <img alt="WOLF 1, 2 and 3" src="https://img.shields.io/badge/WOLF%20RPG-1%20%C2%B7%202%20%C2%B7%203%20%C2%B7%20Pro-green">
 </p>
 
 ---
 
 ## What is it?
 
-Wolfrium lets you **play WOLF RPG games on Android**. It is an engine written from scratch in Java for Android. It reads a WOLF RPG game's data (maps, databases, common events, pictures, sound) and runs it directly on your phone. Open the game's folder, Wolfrium adds it to your library, and you play.
+Wolfrium is a WOLF RPG engine written in Java for Android. It reads a game's own data (maps, databases, common events, pictures, sound) and runs it directly on your phone. Add the game's folder or its `.zip`, `.rar` or `.7z`, and play.
+
+Kirikiri (`.xp3`) games are supported too, as an early beta.
 
 ## Download
 
-Get the latest APK from [**Releases**](https://github.com/JeremyDaaxel/wolfrium/releases).
+Get the APK from [**Releases**](https://github.com/JeremyDaaxel/wolfrium/releases/latest). Install it over your current version: your games and saves are kept.
 
-## Compatibility
+## WOLF RPG support
 
 | WOLF RPG Editor version | Status |
 |---|---|
-| **WOLF 1.x** | 🟢 Best support: many games play well, though there can still be bugs |
-| **WOLF 2.x** | 🟢 Best support: many games play well, though there can still be bugs |
-| **WOLF 3.x** (Pro included) | 🚧 In development: some games start and play, but there are more differences |
+| **WOLF 1.x / 2.x** | 🟢 Very good. The best supported versions |
+| **WOLF 3.x** | 🟢 Good, and much closer to the PC player since 0.8.0 |
+| **WOLF RPG Pro** | 🟢 Good: encrypted Pro games open directly. Pro's own map filters are not supported yet |
 
-Every engine behaviour is compared against the original PC `Game.exe`. It is still a beta: if a game behaves differently than on PC, that is a bug to fix.
+What the engine covers:
 
-## Why not Winlator?
+- **Events:** map and common events, conditions, loops, parallel and automatic events, calls by name, reserved events, waits and timers.
+- **Characters:** movement, custom routes, collisions, followers, path finding, shadows, height and animation patterns.
+- **Text:** message windows, choices, faces, text codes, outlines, ruby, automatic line breaks and the game's own fonts.
+- **Pictures:** images, windows and text as pictures, zoom, rotation, free transform, blending, colour, masks, shapes and effects.
+- **Screen:** tiles and autotiles, scrolling, zoom, shake, flashes, transitions, fog and parallax backgrounds.
+- **Databases:** user, changeable and system databases, CSV import and export, strings and numbers with the editor's rules.
+- **Sound:** music, ambience and effects with loops, fades, pitch and several channels. OGG, MP3 and WAV.
+- **Input:** touch, keyboard, mouse and gamepad, with the key codes games expect.
+- **Saves:** the game's own save system. Saves made on PC open in WOLF 2 games and in several WOLF 3 versions.
+- **Archives:** `.wolf` files of WOLF 1, 2, 3 and Pro.
 
-Winlator (and similar apps) run the Windows `Game.exe` inside an emulated Windows. It works in some cases, but at a cost:
+Different versions of the player behave differently, and Wolfrium follows the version each game was made with. Its behaviour is checked against the original PC player with small test projects.
 
-| | **Wolfrium** | **Winlator** |
-|---|---|---|
-| Time to the title screen | Seconds | Over a minute, after installing Windows and creating a container |
-| Controls | Touch buttons designed for WOLF | The screen acts as a mouse; in WOLF games many keys (confirm, cancel) never reach the game |
-| Memory | A regular app | A whole emulated Windows; leaves the phone almost out of RAM |
-| GPU | Any Android phone | Fine on Adreno; frequent problems on Mali |
-| Japanese file names | No problem, the data is read directly | Not supported by the official build: broken text or the game won't start |
-| Setup | None | Drivers, containers, control profiles… |
-| Performance | ~60 fps in heavy WOLF 3 games on a mid-range phone | Depends on x86 emulation |
+Known gaps: videos used as pictures, and the map filters of WOLF RPG Pro. Wolfrium is still a **beta**: if a game behaves differently than on PC, please [open an issue](https://github.com/JeremyDaaxel/wolfrium/issues).
 
 ## Features
 
-- Game library with covers.
-- Imports unpacked game folders, including encrypted `.wolf` archives.
-- Save files that work with each game's own save system.
-- Configurable touch gamepad and keyboard support.
-- Full-screen scaling, composed at the game's original resolution.
-- English and Spanish interface.
+- Game library with covers, favorites, list or grid view, search and sorting.
+- Add games from a folder or straight from a `.zip`, `.rar` or `.7z`.
+- Touch gamepad you can move, resize or hide. Keyboard and gamepad support.
+- Speed 1x / 2x / 4x, screenshots, cheats and an optional FPS counter.
+- Back up, delete or import saves for each game.
+- Several color themes.
+- 12 languages: English, Spanish, Portuguese, French, German, Italian, Russian, Japanese, Korean, Chinese, Vietnamese and Indonesian.
+- Games run offline.
+
+## Why not Winlator?
+
+Winlator runs the Windows `Game.exe` inside an emulated Windows. Wolfrium runs the game's data directly.
+
+| | **Wolfrium** | **Winlator** |
+|---|---|---|
+| Setup | Add the game and play | Drivers, containers, control profiles |
+| Controls | Touch buttons designed for WOLF | The screen acts as a mouse |
+| Memory | A regular app | A whole emulated Windows |
+| Japanese file names | Read directly | Need extra setup |
 
 ## Requirements
 
-- Android 8.0 or newer.
-- The game files (Wolfrium does not include any games).
+- Android 8.0 or newer. Kirikiri games need Android 10 or newer (64-bit).
+- The game files. Wolfrium does not include any games.
 
-## Building
+## Use the code in your own app
 
-From the `android/` folder with JDK 17, Gradle 8.14 and the Android SDK:
+The code is [MIT](LICENSE): you can use it, change it and publish it, also in commercial or closed apps. The one condition is to **give credit**: keep the copyright notice and the license text with your copy. A visible line in your credits screen is appreciated:
 
-```powershell
+> Based on Wolfrium by JeremyDaaxel — https://github.com/JeremyDaaxel/wolfrium
+
+If you publish your own app, please give it another name, icon and package id (`applicationId` in `android/launcher/build.gradle`).
+
+**Nothing in this repository is connected to a server.** The "Check for updates" and "Report" buttons are there, but they have no address: updates say so, and reports open Android's share menu. To use your own server, set `server` in `android/app/src/main/java/org/wolfnative/sample/ErrorLog.java`. The APK in Releases uses its author's address, and only when you tap those buttons.
+
+### Building
+
+You need JDK 17, Node.js, Gradle 8.14 and the Android SDK. From the `android/` folder:
+
+```sh
 gradle :launcher:assembleRelease
 ```
 
-The APK ends up in `android/launcher/build/outputs/apk/release/`.
+The APK ends up in `android/launcher/build/outputs/apk/release/`. Without a signing key of your own it is signed with the debug key. Add `-PskipUi` to use the interface already built, without Node.js.
 
-## Project layout
+### Project layout
 
 | Folder | Contents |
 |---|---|
-| `android/app` | The engine (event interpreter, maps, pictures, audio) |
-| `android/launcher` | The Wolfrium app: library, import and settings |
-| `android/ui-web` | Library interface |
-| `android/engine-assets` | Fonts and interface packaged into the app |
+| `android/app` | The WOLF RPG engine: events, maps, characters, pictures, text, audio, archives |
+| `android/launcher` | The app: library, import and settings |
+| `android/ui-web` | Menus (React) |
+| `android/engine-assets` | Fonts, translations and the built menus |
+| `android/kirikiri` | Kirikiri: Java side, scripts and prebuilt native libraries |
+| `kirikiri` | Changes made to Kirikiri Z ([wamsoft/krkrz_dev](https://github.com/wamsoft/krkrz_dev), `59fd084`) and the native plugin |
+
+Where to start in the engine: `Interpreter.java` (event commands), `MainActivity.java` (game loop, maps and characters), `Pictures.java`, `WolfText.java`, `WolfConverter.java` (reads the game's files) and `WolfCompatibility.java` (differences between player versions).
 
 ## FAQ
 
-**How do I play WOLF RPG games on Android?**
-Install the Wolfrium APK from [Releases](https://github.com/JeremyDaaxel/wolfrium/releases), copy the game's folder to your phone and open it with **+ Open folder**.
-
 **Is Wolfrium a WOLF RPG emulator?**
-Not exactly. Emulators like Winlator run the Windows `Game.exe` inside an emulated PC. Wolfrium is a native player: it reads the game's data and runs it directly, which is why it starts in seconds and runs at ~60 fps.
+Not exactly. It does not emulate Windows: it is a native player that reads the game's data and runs it.
 
-**Does it work with WOLF RPG Editor 3 / WOLF RPG Pro games?**
-Partly. WOLF 1 and 2 games have the best support; WOLF 3 and Pro games are in development.
+**Does it work with WOLF RPG Editor 3 and WOLF RPG Pro games?**
+Yes, many of them. Some may still show differences.
 
 **Does it work with RPG Maker games?**
-No. Wolfrium is only for games made with WOLF RPG Editor (ウディタ / WOLF RPGエディター).
+No. Only WOLF RPG Editor (ウディタ / WOLF RPGエディター) and Kirikiri games.
 
 **Can I use my PC saves?**
-Wolfrium keeps its own saves for each game, compatible with the game's save system.
+Yes in WOLF 2 games and in several WOLF 3 versions, from the game's page.
 
 ## License
 
-© 2026 JeremyDaaxel. All rights reserved.
+Wolfrium's own code is released under the [MIT License](LICENSE). © 2026 JeremyDaaxel.
+
+Fonts, icons and libraries keep their own licenses, listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). The archive reader is based on [UberWolf](https://github.com/Sinflower/UberWolf) (MIT) and the DX Library archiver.
+
 WOLF RPG Editor belongs to SilverSecond / SmokingWOLF. Wolfrium is not affiliated with them and does not distribute any game.

@@ -3,12 +3,10 @@ package org.wolfnative.sample;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.*;
 
 /** One game's numeric editor. The overlay receives opaque slot indexes, never file paths. */
@@ -181,22 +179,7 @@ final class SaveEditor {
     private void save(byte[] next) throws Exception {
         File file = current();
         if (!Arrays.equals(original,read(file))) throw new IOException("Partida modificada");
-        replace(backup(),original);
-        replace(file,next);
-    }
-
-    private static void replace(File file, byte[] content) throws IOException {
-        Path parent = file.getParentFile().toPath();
-        Files.createDirectories(parent);
-        Path temp = Files.createTempFile(parent,".edit-",".tmp");
-        try {
-            try (FileOutputStream stream = new FileOutputStream(temp.toFile())) {
-                stream.write(content);
-                stream.getFD().sync();
-            }
-            Files.move(temp,file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temp);
-        }
+        SafeFile.write(backup(),original);
+        SafeFile.write(file,next);
     }
 }

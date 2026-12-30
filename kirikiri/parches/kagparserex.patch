@@ -1,0 +1,21 @@
+diff --git a/KAGParser.cpp b/KAGParser.cpp
+index 27243ce..f64eebd 100644
+--- a/KAGParser.cpp
++++ b/KAGParser.cpp
+@@ -1299,6 +1299,16 @@ tTJSNI_KAGParser::ArgValue::ArgValue(tTJSVariant &arrayVar)
+ 	dic = TJSCreateDictionaryObject();
+ 	array = TJSCreateArrayObject();
+ 	iTJSDispatch2 *src = arrayVar.AsObjectNoAddRef();
++	// Wolfrium: el KAGParser incluido en Kirikiri 2/Z guarda cada nivel como diccionario; Array.assign lo pasa a [nombre, valor, ...]
++	tTJSVariant lista;
++	if (src && src->IsInstanceOf(0, NULL, NULL, TJS_W("Dictionary"), src) == TJS_S_TRUE) {
++		iTJSDispatch2 *tmp = TJSCreateArrayObject();
++		lista = tTJSVariant(tmp, tmp);
++		tmp->Release();
++		tTJSVariant *psrc = &arrayVar;
++		ArrayAssign->FuncCall(0, NULL, NULL, NULL, 1, &psrc, tmp);
++		src = tmp;
++	}
+ 	int count = TJSGetArrayElementCount(src);
+ 	for (int i=0;i<count;i+=2) {
+ 		tTJSVariant name;

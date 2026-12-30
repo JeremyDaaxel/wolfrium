@@ -1,21 +1,30 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Local browser sessions bind exclusively to 127.0.0.1. -->
-    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- "Original folder" only: a game read in place from shared storage. Asked for when that option is picked. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Only to send the error report when the player taps Send (ErrorLog). Playing never connects. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-    <application android:label="@string/app_name" android:icon="@drawable/wolficon" android:allowBackup="false" android:largeHeap="true" android:supportsRtl="true" android:theme="@style/Wolfrium">
-        <activity android:name=".LibraryActivity" android:exported="false" />
-        <!-- Built-in engine for imported games (started with the "gameDir" extra). -->
-        <activity android:name="org.wolfnative.sample.MainActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity android:name=".SplashActivity" android:exported="true" android:theme="@style/WolfriumSplashTheme">
+    <application android:label="@string/app_name" android:icon="@drawable/wolficon" android:allowBackup="false" android:requestLegacyExternalStorage="true" android:largeHeap="true" android:supportsRtl="true" android:theme="@style/Wolfrium">
+        <activity android:name=".LibraryActivity" android:exported="false" android:screenOrientation="portrait" />
+        <!-- Built-in engine for imported games (started with the "gameDir" extra). It handles every configuration change
+             itself: a new activity would start the game again from its title and lose what was not saved. -->
+        <activity android:name="org.wolfnative.sample.MainActivity" android:exported="false" android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|colorMode|fontWeightAdjustment|grammaticalGender" android:screenOrientation="landscape" android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- Kirikiri games: another engine, in a process of its own. If it fails the library stays open. -->
+        <activity android:name="org.wolfrium.kirikiri.JuegoActivity" android:exported="false" android:process=":kirikiri" android:launchMode="singleTask" android:enableOnBackInvokedCallback="false"
+            android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|colorMode|fontWeightAdjustment|grammaticalGender" android:screenOrientation="sensorLandscape" android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:name=".SplashActivity" android:exported="true" android:screenOrientation="portrait" android:theme="@style/WolfriumSplashTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The error report the player chooses to share (ErrorLog): one text file, read only. -->
+        <provider android:name="org.wolfnative.sample.ReportProvider" android:authorities="${applicationId}.report" android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>

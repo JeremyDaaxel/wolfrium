@@ -6,9 +6,22 @@ import { fileURLToPath } from 'node:url';
 
 // The app opens the page as file:///android_asset/ui/sheet.html. Module scripts fetched from file:// are blocked,
 // so everything (JS and CSS) is inlined into that one HTML file.
+// The waves library ships its shaders as template strings, which the minifier keeps word for word: drop their comments.
+const stripShaderComments = {
+  name: 'strip-shader-comments',
+  apply: 'build',
+  transform(code, id) {
+    if (!id.includes('distortion-waves')) return null;
+    return code.replace(/`[^`]*`/g, str => str
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[;{}\s])\/\/[^\n]*/g, '$1')
+      .replace(/\n\s*\n+/g, '\n'));
+  },
+};
+
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss(), viteSingleFile()],
+  plugins: [stripShaderComments, react(), tailwindcss(), viteSingleFile()],
   // BoardUI's components import through '@/' (src).
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {

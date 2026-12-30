@@ -1,22 +1,24 @@
 // PC preview only (no Android bridge): a stand-in game screen and a strip (bottom right) to switch sample screens
-// and the light/dark theme.
+// and the theme.
 import { useEffect, useState } from 'react';
 import { SAMPLES } from './samples.js';
-import { applyTheme } from './main.jsx';
+import { applyTheme, PALETTES } from './main.jsx';
 
 export default function Preview() {
   const [on, setOn] = useState(null);
-  const [dark, setDark] = useState(document.documentElement.classList.contains('dark'));
-  const pick = name => { setOn(name); window.WolfUI.show({ ...SAMPLES[name], theme: dark ? 'dark' : 'light' }); };
+  const [theme, setTheme] = useState(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+  const pick = name => { setOn(name); window.WolfUI.show({ ...SAMPLES[name], theme }); };
   useEffect(() => {
     window.previewReply = a => {
       if (a.id === 'screenshot') window.WolfUI.toast('Captura guardada');
-      if (a.id === 'theme') setDark(document.documentElement.classList.contains('dark'));
+      if (a.id === 'theme') setTheme(a.value);
     };
     const t = setTimeout(() => pick(Object.keys(SAMPLES)[0]), 50);
     return () => clearTimeout(t);
   }, []);
-  const flip = () => { applyTheme(dark ? 'light' : 'dark'); setDark(!dark); };
+  const THEMES = ['light', 'dark', ...PALETTES]; // here, not above: main.jsx imports this file first
+  const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+  const flip = () => { applyTheme(next); setTheme(next); };
   return (
     <>
       <div className="fixed inset-0 grid place-items-center bg-[#2b2d3a] text-[28px] font-bold tracking-[.2em] text-white/40">
@@ -29,7 +31,7 @@ export default function Preview() {
             {name}
           </button>
         ))}
-        <button onClick={flip} className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white">{dark ? 'Claro' : 'Oscuro'}</button>
+        <button onClick={flip} className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white">{next}</button>
       </div>
     </>
   );

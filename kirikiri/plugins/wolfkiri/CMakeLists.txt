@@ -1,0 +1,5 @@
+if(NOT DEFINED TPSTUB_DIR)
+  set(TPSTUB_DIR /path/to/krkrz_dev/src/plugins/tp_stub CACHE PATH "Path to tp_stub directory")
+endif()
+include(${TPSTUB_DIR}/krkrz.cmake)
+krkrz_plugin(wolfkiri NCBIND SOURCES wolfkiri.cpp)

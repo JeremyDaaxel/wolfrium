@@ -13,11 +13,13 @@ final class ScreenTransition {
     void init(boolean wolf3) {
         this.wolf3 = wolf3;
         reset();
-        set(-1, 0);
+        // Default transition duration before any command 160 is 20 frames (2.22/3.69 constructors; t160).
+        set(-1, 20);
     }
 
     void set(int type, int packed) {
-        if (type != -2) this.type = type;
+        if (type == -2) return; // it only loads its picture again (2.22 FUN_00476220; t160m2)
+        this.type = type;
         frames = packed & 0xffff;
         waitFlag = (packed & 0x10000) != 0;
     }
@@ -36,12 +38,13 @@ final class ScreenTransition {
         frozen = running = true;
         start = frame;
         duration = length;
-        phaseTicks = Math.max(1, length + (wolf3 ? 0 : 1));
+        phaseTicks = Math.max(1, length / FrameStep.step + (wolf3 ? 0 : 1)) * FrameStep.step;
         doubleFade = viaBlack;
         // Even without the wait bit a transfer through black locks events during the first phase.
         int lock = wait ? phaseTicks * (viaBlack ? 2 : 1) : viaBlack ? phaseTicks : 0;
         holdUntil = frame + lock;
-        return lock;
+        // The wait of an event stands still while events are locked, so only the frame that ends the lock is left to count.
+        return lock > 0 ? 1 : 0;
     }
 
     void advance(long frame) {
@@ -58,7 +61,7 @@ final class ScreenTransition {
         if (duration == 0) return 0;
         long elapsed = frame - start - (fromBlack(frame) ? phaseTicks : 0);
         // On the command tick the counter has already been decremented once (W2) or twice (W3).
-        int left = (int) Math.max(0, duration - elapsed - (wolf3 ? 2 : 1));
+        int left = (int) Math.max(0, duration - elapsed - (wolf3 ? 2 : 1) * FrameStep.step);
         return left * 255 / duration;
     }
 

@@ -2,7 +2,7 @@
 // Java (WebSheet.java) calls window.WolfUI.show(spec) / hide() / back() / progress(text) / reveal() / toast(text) and gets each
 // answer through WolfriumHost.reply(json): {token, id, value?, closed?}. Opened in a PC browser (no Android bridge),
 // the page shows a gallery of sample screens instead (preview.jsx).
-// Theme: every spec carries theme ("system" | "light" | "dark", the user's choice) and systemDark (the phone's
+// Theme: every spec carries theme ("system" | "light" | "dark" or a palette, the user's choice) and systemDark (the phone's
 // dark mode, which the WebView itself does not report: it follows the app's light Android theme).
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -14,7 +14,7 @@ import Preview from './preview.jsx';
 import Cheats from './Cheats.jsx';
 
 const host = window.WolfriumHost;
-const CLOSE_MS = 170; // fade-out before the "closed" answer goes to Java
+const CLOSE_MS = 320; // fade-out before the "closed" answer goes to Java
 
 function send(answer) {
   const msg = JSON.stringify(answer);
@@ -24,10 +24,14 @@ function send(answer) {
 
 const systemDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 let themeChoice = 'system', themeSystemDark = systemDark();
-/** Switches the CSS palette (src/index.css) between light and dark. */
+/** Dark themes with their own colours (src/index.css, LibraryActivity.palette()). */
+export const PALETTES = ['cetacean', 'ember', 'violet'];
+/** Switches the CSS palette (src/index.css). */
 export function applyTheme(choice = themeChoice, sysDark = themeSystemDark) {
   themeChoice = choice; themeSystemDark = sysDark;
-  document.documentElement.classList.toggle('dark', choice === 'dark' || (choice !== 'light' && sysDark));
+  const root = document.documentElement, palette = PALETTES.includes(choice);
+  root.classList.toggle('dark', palette || choice === 'dark' || (choice !== 'light' && sysDark));
+  if (palette) root.dataset.palette = choice; else delete root.dataset.palette;
 }
 applyTheme();
 
@@ -49,10 +53,13 @@ function App() {
     send({ token: token.current, ...answer });
   };
 
-  // Answers and closes; a screen shown meanwhile is left alone.
+  // Answers and closes; a screen shown meanwhile is left alone. A real answer goes to Java at once and the screen
+  // stays up: Java either shows the next screen over it (no flash of the library between a save and its game) or
+  // calls hide(), which fades it out.
   const close = answer => {
     if (closing.current) return;
     closing.current = true;
+    if (answer) { send({ token: token.current, closed: true, ...answer }); return; }
     setOpenBoth(false);
     const mine = token.current;
     setTimeout(() => {
@@ -60,6 +67,13 @@ function App() {
       send({ token: mine, closed: true, ...(answer || { id: '__closed' }) });
     }, CLOSE_MS);
   };
+
+  // The last tap, so a notice opened by a row can grow out of it and shrink back into it (Notice originOf).
+  useEffect(() => {
+    const tap = e => { window.__wolfTap = { x: e.clientX, y: e.clientY, at: performance.now() }; };
+    window.addEventListener('pointerdown', tap, true);
+    return () => window.removeEventListener('pointerdown', tap, true);
+  }, []);
 
   useEffect(() => {
     window.WolfUI = {
@@ -81,12 +95,13 @@ function App() {
       back() {
         const s = current.current;
         if (!s) return false;
+        if (!window.dispatchEvent(new Event('window-back', { cancelable: true }))) return true; // a window over the page (Picker)
         if (s.type === 'cheats' && !window.dispatchEvent(new Event('cheats-back', { cancelable: true }))) return true;
         if (s.type === 'progress' && revealedNow.current) close({ id: 'revealed' }); // a finished import: back leaves it
         else if (s.dismissible !== false && s.type !== 'progress') close({ id: '__dismiss' });
         return true;
       },
-      progress(text) { setProgressText(text); },
+      progress(text, title) { setProgressText(text); if (title) setRevealTitle(title); },
       // The work behind a progress screen with a picture is done: the picture comes out of the mosaic, then the
       // screen closes and answers { id: 'revealed', closed: true }.
       // text: the label of the finished state («Importado»); title: what it is about (the game's name).

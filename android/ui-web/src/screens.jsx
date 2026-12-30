@@ -2,23 +2,26 @@
 // text input and progress are dialogs. Each answers through `reply` (stays open) or `close` (answers and goes away).
 // Built with BoardUI components (src/components, MIT) on Wolfrium's layout and palette (orange accent, our neutrals);
 // Inter / Inter Display through BoardUI's theme.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
-import { DistortionWave } from 'distortion-waves';
 import Icon from './Icon.jsx';
 import { Button } from '@/components/base/buttons/button';
 import { SwitchTrack } from '@/components/base/switch/switch';
 import { RadioDot } from '@/components/base/radio/radio';
 import { Input as BoardInput } from '@/components/base/input/input';
+import { TextareaBase } from '@/components/base/textarea/textarea';
 import { Spinner } from '@/components/base/spinner/spinner';
 import { ProgressBar } from '@/components/base/progress/progress';
 import { Modal, ModalFooter } from '@/components/base/modal/modal';
 import { WOLF_URL, pictureUrl } from './wolf.jsx';
-import { MENU_ITEM, MENU_ITEM_COMPACT, MENU_ITEM_ACTIVE, MENU_ITEMS_CONTAINER } from '@/components/base/dropdown/menu-styles';
+import { MENU_ITEMS_CONTAINER } from '@/components/base/dropdown/menu-styles';
+import { RiHistoryLine, RiCalendarLine, RiSortAlphabetAsc } from '@remixicon/react';
 import MASCOT_PEEK from './assets/mascota-borde.png';
 import MASCOT_LYING from './assets/mascota-tumbada.png';
+import MASCOT_TEACHER from './assets/mascota-profesora.webp';
 import { t } from './i18n.js';
+import { FLAGS } from './flags.js';
 // The in-game menu's last section ('Herramientas' / 'Tools') shows as a short «More» tab.
 const tools = title => title === 'Herramientas' || title === 'Tools';
 
@@ -35,8 +38,9 @@ const TAP = { scale: 0.97 };
 function Page({ spec, open, onBack, children }) {
   return (
     <motion.div
-      className="no-scrollbar safe-bottom fixed inset-0 z-10 overflow-y-auto bg-page text-ink"
-      initial={{ opacity: 0, x: 24 }} animate={open ? { opacity: 1, x: 0 } : { opacity: 0, x: 24 }}
+      className="page no-scrollbar safe-bottom fixed inset-0 z-10 overflow-y-auto bg-page text-ink"
+      // Replacing a page already up (open at mount): no fade-in from transparent, which showed the library for a frame.
+      initial={open ? false : { opacity: 0, x: 24 }} animate={open ? { opacity: 1, x: 0 } : { opacity: 0, x: 24 }}
       transition={{ duration: open ? 0.22 : 0.16, ease: EASE }}
     >
       <header className="safe-top safe-x sticky top-0 z-10 bg-page">
@@ -61,27 +65,33 @@ function Page({ spec, open, onBack, children }) {
 /**
  * A small menu under the button that opened it (spec.anchor: the button's box in CSS px, `right` measured from
  * the right edge). One option is checked (spec.value); tapping an option closes with its id, tapping outside
- * closes with __dismiss. BoardUI's compact dropdown panel (menu-styles.ts), with a motion fade instead of the
+ * closes with __dismiss. BoardUI's dropdown panel (menu-styles.ts) with larger rows (48 px, 16 px text) for touch, and a motion fade instead of the
  * react-aria data attributes.
  */
+const sortIcons = { played: RiHistoryLine, added: RiCalendarLine, name: RiSortAlphabetAsc };
 export function Dropdown({ spec, open, close }) {
   const a = spec.anchor || { bottom: 64, right: 16 };
+  const top = Math.max(8, Math.min(a.bottom + 6, window.innerHeight - 232));
+  const right = Math.max(8, Math.min(a.right, window.innerWidth - 228));
   return (
     <div className="fixed inset-0 z-100" onClick={() => close({ id: '__dismiss' })}>
       <motion.div role="menu" aria-label={spec.title} onClick={e => e.stopPropagation()}
-        style={{ top: a.bottom + 6, right: a.right, transformOrigin: 'top right' }}
+        style={{ top, right, maxHeight: `calc(100% - ${top + 8}px)`, transformOrigin: 'top right' }}
         initial={{ opacity: 0, scale: 0.95, filter: 'blur(2px)' }}
         animate={open ? { opacity: 1, scale: 1, filter: 'blur(0px)' } : { opacity: 0, scale: 0.95, filter: 'blur(2px)' }}
         transition={{ duration: 0.15, ease: 'easeOut' }}
-        className="fixed w-max min-w-[220px] max-w-[calc(100vw-32px)] rounded-[14px] border border-border-button-default bg-background-primary-default p-1 shadow-dropdown">
-        {spec.title && <p className="px-2 pb-1 pt-1.5 text-xs font-medium text-text-tertiary">{spec.title}</p>}
+        className="fixed w-[220px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl border border-border-button-default bg-background-primary-default p-1.5 shadow-dropdown">
+        {spec.title && <p className="px-2.5 pb-1 pt-1 text-xs font-semibold text-text-tertiary">{spec.title}</p>}
         <div className={MENU_ITEMS_CONTAINER}>
           {spec.options.map(o => {
             const on = o.id === spec.value;
+            const Glyph = sortIcons[o.id];
             return (
               <button key={o.id} role="menuitemradio" aria-checked={on} onClick={() => close({ id: o.id })}
-                className={cx(MENU_ITEM, MENU_ITEM_COMPACT, 'rounded-[10px] text-sm active:bg-dropdown-item-hover-background', on && MENU_ITEM_ACTIVE)}>
-                <span className={cx('flex-1', on && 'font-medium')}>{o.label}</span>
+                className={cx('flex min-h-[40px] w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-sm transition-colors active:bg-dropdown-item-hover-background',
+                  on ? 'bg-accent/10 font-semibold text-accent' : 'text-text-primary')}>
+                {Glyph && <Glyph aria-hidden="true" size={16} className="shrink-0" />}
+                <span className="min-w-0 flex-1">{o.label}</span>
                 <span className={cx('text-accent', !on && 'invisible')}><Icon name="check" size={16} /></span>
               </button>
             );
@@ -98,18 +108,42 @@ export function Dropdown({ spec, open, close }) {
  * Dims what is behind (the game or the library) and centers a flat panel. `leaving` fades both out slowly while
  * a wave crosses the panel, then calls onLeft.
  */
-export function Dialog({ open, onScrim, leaving, onLeft, panel, scrim, children }) {
+export function Dialog({ open, onScrim, leaving, onLeft, panel, scrim, origin, children }) {
   const out = { duration: 0.85, delay: 0.3, ease: 'easeIn' };
+  // origin {x, y}: the panel grows out of that point (the button that opened it) and shrinks back into it.
+  // Scaling around a point outside the panel carries it there; offsetLeft/Top ignore the scale.
+  const panelRef = useRef(null);
+  const [pivot, setPivot] = useState(null);
+  useLayoutEffect(() => {
+    const el = panelRef.current;
+    if (!origin || !el) { setPivot(null); return; }
+    setPivot(`${origin.x - el.offsetLeft}px ${origin.y - el.offsetTop}px`);
+  }, [origin?.x, origin?.y]);
+  if (origin) {
+    return (
+      <motion.div className={cx('safe-dialog fixed inset-0 z-10 flex items-center justify-center', scrim || 'bg-black/50')}
+        initial={{ opacity: 0 }} animate={{ opacity: open ? 1 : 0 }} transition={{ duration: open ? 0.2 : 0.26 }}
+        onClick={e => { if (e.target === e.currentTarget) onScrim(); }}>
+        <motion.div ref={panelRef} role="dialog" aria-modal="true" style={{ transformOrigin: pivot || 'center' }}
+          initial={{ opacity: 0, scale: 0.08 }}
+          animate={open ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.08 }}
+          transition={open ? { duration: 0.3, ease: [0.2, 0.9, 0.3, 1] } : { duration: 0.26, ease: [0.5, 0, 0.9, 0.4] }}
+          className={panel || 'flex max-h-full w-full max-w-[400px] flex-col overflow-hidden rounded-xl bg-surface text-ink'}>
+          {children}
+        </motion.div>
+      </motion.div>
+    );
+  }
   return (
     <motion.div className={cx('safe-dialog fixed inset-0 z-10 flex items-center justify-center', scrim || 'bg-black/50')}
       initial={{ opacity: 0 }} animate={{ opacity: open && !leaving ? 1 : 0 }}
-      transition={leaving ? out : { duration: open ? 0.18 : 0.14 }}
+      transition={leaving ? out : { duration: open ? 0.18 : 0.3, ease: 'easeOut' }}
       onAnimationComplete={() => { if (leaving) onLeft?.(); }}
       onClick={e => { if (e.target === e.currentTarget && !leaving) onScrim(); }}>
       <motion.div role="dialog" aria-modal="true"
         initial={{ opacity: 0, y: 16 }}
-        animate={leaving ? { opacity: 0, y: -12, scale: 0.98 } : open ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }}
-        transition={leaving ? out : { duration: open ? 0.22 : 0.14, ease: EASE }}
+        animate={leaving ? { opacity: 0, y: -12, scale: 0.98 } : open ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 8, scale: 0.97 }}
+        transition={leaving ? out : { duration: open ? 0.22 : 0.3, ease: open ? EASE : 'easeOut' }}
         className={panel || 'flex max-h-full w-full max-w-[400px] flex-col overflow-hidden rounded-xl bg-surface text-ink'}>
         {children}
       </motion.div>
@@ -161,11 +195,29 @@ const RowIcon = ({ it }) => it.icon
 const ROW = '-mx-3 flex w-[calc(100%+1.5rem)] min-h-[64px] items-center gap-4 rounded-xl px-3 py-3 text-left active:bg-surface short:min-h-[54px] short:py-2';
 
 /** The options of a choice row, in a dialog: tapping one picks it and closes. */
+/** A language's round flag (the languages setting). */
+const Flag = ({ code }) => FLAGS[code]
+  ? <svg width="22" height="22" viewBox="0 0 512 512" aria-hidden="true" className="block shrink-0 rounded-full" dangerouslySetInnerHTML={{ __html: FLAGS[code] }} />
+  : null;
+
 function Picker({ it, value, pick, cancel }) {
+  // The page behind stays still: Android's WebView makes a full-screen scrolling page its root scroller, and a finger on
+  // this window scrolled it. Back closes this window, not the page (main.jsx back()).
+  const leave = useRef(cancel);
+  leave.current = cancel;
+  useEffect(() => {
+    const back = e => { e.preventDefault(); leave.current(); };
+    document.documentElement.classList.add('window-open');
+    window.addEventListener('window-back', back);
+    return () => {
+      document.documentElement.classList.remove('window-open');
+      window.removeEventListener('window-back', back);
+    };
+  }, []);
   return createPortal(
     <Dialog open onScrim={cancel}>
       <h1 className="px-5 pb-2 pt-5 text-lg font-bold">{it.label}</h1>
-      <div className="no-scrollbar overflow-y-auto px-2 pb-3">
+      <div className="no-scrollbar overflow-y-auto overscroll-contain px-2 pb-3">
         {it.options.map(o => {
           const on = o.id === value;
           return (
@@ -173,6 +225,7 @@ function Picker({ it, value, pick, cancel }) {
               className={cx('flex min-h-[52px] w-full items-center gap-3 rounded-xl px-3 text-left text-base active:bg-raised',
                 on && 'font-semibold text-accent')}>
               <RadioDot selected={on} size="md" />
+              {it.id === 'language' && <Flag code={o.id} />}
               <span className="flex-1">{o.label}</span>
             </button>
           );
@@ -200,6 +253,7 @@ function Row({ it, reply, close }) {
       <>
         <button className={ROW} onClick={() => setPicking(true)}>
           <RowIcon it={it} /><RowText it={it} />
+          {it.id === 'language' && <Flag code={value} />}
           <span className="max-w-[40%] shrink-0 truncate text-sm font-semibold text-accent">{current?.label}</span>
         </button>
         {picking && <Picker it={it} value={value} cancel={() => setPicking(false)}
@@ -232,6 +286,8 @@ export function Menu({ spec, open, reply, close }) {
           <motion.section key={i} variants={SECTION} className="pb-2">
             {sec.title && <h2 className="pb-1 pt-4 text-[13px] font-semibold text-accent">{sec.title}</h2>}
             {sec.items.map(it => <Row key={it.id} it={it} reply={reply} close={close} />)}
+            {/* sec.text: a long text as it is (a licence), selectable. */}
+            {sec.text && <pre className="select-text whitespace-pre-wrap break-words pt-2 text-xs leading-relaxed text-ink-2">{sec.text}</pre>}
           </motion.section>
         ))}
       </motion.div>
@@ -270,6 +326,9 @@ function DrawerItem({ it, value, change, close }) {
   );
 }
 
+// Folder names often have no spaces: let them go on to the next line after each _ - or dot.
+const breakable = text => String(text ?? '').split(/(?<=[_.-])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
+
 export function GameDrawer({ spec, open, reply, close }) {
   const [tab, setTab] = useState(spec.initialTab ?? 0);
   const [values, setValues] = useState({});
@@ -278,6 +337,7 @@ export function GameDrawer({ spec, open, reply, close }) {
   const panel = useRef(null);
   useEffect(() => { if (open) panel.current?.focus({ preventScroll: true }); }, [open]);
   const section = spec.sections[tab];
+  const tabs = spec.sections.length > 1;
   const moveTab = e => {
     const count = spec.sections.length;
     const next = { ArrowRight: (tab + 1) % count, ArrowLeft: (tab + count - 1) % count,
@@ -305,19 +365,17 @@ export function GameDrawer({ spec, open, reply, close }) {
           handle.current = null;
           if (start && e.clientX - start[0] > 64 && Math.abs(e.clientY - start[1]) < 36) dismiss();
         }}>
-          <img src={pictureUrl(spec.image || 'wolf')} alt="" className="size-10 shrink-0 rounded-xl object-cover" />
+          <img src={pictureUrl(spec.image || 'wolf')} alt="" className="size-8 shrink-0 rounded-lg object-cover" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <h1 id="game-options-title" className="text-lg font-bold leading-tight">{spec.title}</h1>
+              <h1 id="game-options-title" className="game-title line-clamp-2 min-w-0 text-[15px] font-bold leading-tight">{breakable(spec.title)}</h1>
               {spec.version && <span className="text-xs font-medium text-ink-2">{spec.version}</span>}
             </div>
-            <p className="mt-0.5 truncate text-[13px] text-ink-2">{spec.subtitle}</p>
+            <p className="truncate text-[11.5px] text-ink-2">{spec.subtitle}</p>
           </div>
-          <button aria-label={t('Cerrar opciones', 'Close options')} className="game-close" onClick={dismiss}>
-            <Icon name="x" size={18} />
-          </button>
         </header>
-        <div className="game-tabs" role="tablist" aria-label="Secciones" onKeyDown={moveTab}>
+        {/* One section (a Kirikiri game without its own menu): nothing to choose, no tabs. */}
+        {tabs && <div className="game-tabs" role="tablist" aria-label="Secciones" onKeyDown={moveTab}>
           {spec.sections.map((sec, i) => (
             <button key={i} id={'game-tab-' + i} role="tab" aria-controls="game-settings"
               aria-label={tools(sec.title) ? t('Más herramientas', 'More tools') : sec.title} aria-selected={tab === i} tabIndex={tab === i ? 0 : -1}
@@ -325,8 +383,8 @@ export function GameDrawer({ spec, open, reply, close }) {
               {tools(sec.title) ? t('Más', 'More') : sec.title}
             </button>
           ))}
-        </div>
-        <div key={tab} className="game-settings" role="tabpanel" id="game-settings" aria-labelledby={'game-tab-' + tab}>
+        </div>}
+        <div key={tab} className="game-settings" id="game-settings" {...(tabs && { role: 'tabpanel', 'aria-labelledby': 'game-tab-' + tab })}>
           {section.items.map(it => (
             <DrawerItem key={it.id} it={it} close={close} value={values[it.id] ?? it.value}
               change={value => {
@@ -374,31 +432,45 @@ const TONES = {
   error: { icon: 'stop', color: 'text-danger' },
   warning: { icon: 'alert', color: 'text-accent' },
   info: { icon: 'info', color: 'text-accent' },
-  success: { icon: 'success', color: 'text-accent' },
+  success: { icon: 'success', color: 'text-accent tone-success' },
 };
 
-export function Notice({ spec, open, close }) {
+/** Centre of spec.origin (a Java anchor in CSS px), or the last tap if it was under 2 s ago (a row in a page). */
+function originOf(spec) {
+  const a = spec.origin;
+  if (a) return { x: (a.left + (window.innerWidth - a.right)) / 2, y: (a.top + a.bottom) / 2 };
+  const t = window.__wolfTap;
+  return t && performance.now() - t.at < 2000 ? { x: t.x, y: t.y } : null;
+}
+
+/** spec.teacher: the fox girl as a teacher (design/mascota, profesora_s3) stands at the right of the panel, pointing at the text. */
+function Lesson({ spec, open, close }) {
+  return (
+    <Dialog open={open} onScrim={() => {}} panel="relative w-full max-w-[400px] rounded-xl bg-surface text-ink sm:max-w-[600px]">
+      <img src={MASCOT_TEACHER} alt="" aria-hidden="true"
+        className="pointer-events-none mx-auto -mt-16 h-[min(300px,42vh)] select-none sm:absolute sm:bottom-2 sm:right-3 sm:mt-0 sm:h-[min(300px,78vh)]" />
+      <div className="flex flex-col justify-center sm:min-h-[min(236px,62vh)] sm:pr-[min(262px,70vh)]">
+        <div className="px-5 pb-3 pt-5">
+          <h1 className="text-xl font-bold leading-snug">{spec.title}</h1>
+          <p className="mt-2 text-[15px] leading-normal text-ink-2">{spec.message}</p>
+        </div>
+        <Buttons buttons={spec.buttons} onPress={id => close({ id })} />
+      </div>
+    </Dialog>
+  );
+}
+
+export function Notice(props) { return props.spec.teacher ? <Lesson {...props} /> : <PlainNotice {...props} />; }
+
+function PlainNotice({ spec, open, close }) {
+  const [origin] = useState(() => (spec.wave ? originOf(spec) : null));
   const tone = TONES[spec.tone] || TONES.info;
   const buttons = spec.buttons || [{ id: 'ok', label: t('Aceptar', 'OK'), style: 'primary' }];
-  // spec.wave: pressing a button sends a colour wave (distortion-waves, MIT) up the panel from it, and the notice
-  // fades out while the wave crosses it, then answers. live={false}: the pressed button's own animation would
-  // otherwise keep re-taking the panel's picture and the wave never got drawn.
-  const wave = useRef(null);
-  const foot = useRef(null);
-  const [leaving, setLeaving] = useState(null);
-  const answered = useRef(false);
-  const finish = () => { if (leaving && !answered.current) { answered.current = true; close({ id: leaving }); } };
-  const press = id => {
-    if (!spec.wave || !wave.current) { close({ id }); return; }
-    if (leaving) return;
-    setLeaving(id);
-    wave.current.play({ source: foot.current });
-  };
-  useEffect(() => {
-    if (!leaving) return undefined;
-    const t = setTimeout(finish, 2000); // in case the fade never reports its end
-    return () => clearTimeout(t);
-  });
+  // spec.comment: a box to write in under that title, beside spec.trace. What is written goes with the answer.
+  const [comment, setComment] = useState('');
+  // A button answers at once; the notice closes with the short fade every dialog uses (no motion effect:
+  // the colour wave it used to dissolve into could trigger motion sickness).
+  const press = id => close(spec.comment ? { id, comment } : { id });
   const body = (
     <div className="relative flex min-h-0 flex-col overflow-hidden rounded-xl">
       {/* spec.logo: Wolfrium's fox, large in the top right corner of the panel, fading out towards the text. */}
@@ -408,13 +480,33 @@ export function Notice({ spec, open, close }) {
           style={{ maskImage: 'linear-gradient(to bottom left, #000 35%, transparent 85%)', WebkitMaskImage: 'linear-gradient(to bottom left, #000 35%, transparent 85%)' }} />
       )}
       <div className="no-scrollbar relative overflow-y-auto px-5 pb-3 pt-5 short:pt-4">
+        {/* A picture goes above the title; the tone's icon, beside it (level with its first line). */}
         {spec.image
-          ? <img src={pictureUrl(spec.image)} alt="" className={cx('mb-3 h-14 w-14 short:mb-2 short:h-11 short:w-11', spec.image === 'wolf' ? 'object-contain' : 'rounded-xl object-cover')} />
-          : <Icon name={spec.icon || tone.icon} size={28} className={cx('mb-3 short:mb-2', tone.color)} />}
-        <h1 className="mb-1.5 text-lg font-bold">{spec.title}</h1>
-        {spec.message && <p className="whitespace-pre-wrap text-sm leading-normal text-ink-2">{spec.message}</p>}
+          && <img src={pictureUrl(spec.image)} alt="" className={cx('mb-3 h-14 w-14 short:mb-2 short:h-11 short:w-11', spec.image === 'wolf' ? 'object-contain' : 'rounded-xl object-cover')} />}
+        <div className={cx('mb-2 flex items-start gap-2.5', spec.comment && 'typing:hidden')}>
+          {!spec.image && <Icon name={spec.icon || tone.icon} size={24} className={cx('mt-0.5 shrink-0', tone.color)} />}
+          <h1 className="min-w-0 text-lg font-bold">{spec.title}</h1>
+        </div>
+        {spec.message && <p className={cx('whitespace-pre-wrap text-sm leading-normal text-ink-2 [overflow-wrap:anywhere]', spec.comment && 'typing:hidden')}>{spec.message}</p>}
         {spec.mascot && <img src={MASCOT_LYING} alt="" aria-hidden="true" className="pointer-events-none mx-auto mt-3 w-[170px] select-none short:hidden" />}
-        {spec.trace && (
+        {/* What the player writes and what goes with it, side by side (one above the other in portrait), both in full view. */}
+        {spec.comment && (
+          <div className="mt-3.5 grid gap-x-4 gap-y-3.5 sm:grid-cols-2 typing:mt-0 typing:grid-cols-1">
+            <section className="min-w-0">
+              <h2 className="mb-1.5 text-[13px] font-semibold text-ink-2">{spec.comment}</h2>
+              <TextareaBase value={comment} onChange={e => setComment(e.target.value)} aria-label={spec.comment} maxLength={1000}
+                resize="none" className="h-full" fieldClassName="h-[18vh] min-h-24 rounded-xl sm:h-[36vh] sm:max-h-80 typing:h-[calc(100vh-150px)] typing:min-h-11" />
+            </section>
+            <section className="min-w-0 typing:hidden">
+              <h2 className="mb-1.5 text-[13px] font-semibold text-ink-2">{spec.traceLabel}</h2>
+              <pre tabIndex={0} aria-label={spec.traceLabel}
+                className="h-[30vh] select-text overflow-auto whitespace-pre-wrap break-words rounded-xl bg-raised px-3 py-2.5 text-xs tabular-nums leading-relaxed text-ink-2 sm:h-[36vh] sm:max-h-80">
+                {spec.trace}
+              </pre>
+            </section>
+          </div>
+        )}
+        {spec.trace && !spec.comment && (
           <details open={!!spec.traceOpen} className="mt-4 overflow-hidden rounded-xl bg-raised">
             <summary className="flex items-center gap-2 px-3.5 py-3 text-[13px] font-semibold text-ink-2">
               <Icon name="code" size={15} />{spec.traceLabel || t('Detalles técnicos', 'Technical details')}
@@ -425,29 +517,42 @@ export function Notice({ spec, open, close }) {
           </details>
         )}
       </div>
-      <div ref={foot} className="relative"><Buttons buttons={buttons} stack={spec.stack} onPress={press} /></div>
+      <div className="relative"><Buttons buttons={buttons} stack={spec.stack} onPress={press} /></div>
     </div>
   );
   return (
-    <Dialog open={open} leaving={!!leaving} onLeft={finish} onScrim={() => spec.dismissible !== false && close({ id: '__dismiss' })}
-      panel={spec.mascot ? 'relative mt-[112px] flex max-h-[calc(100%-112px)] w-full max-w-[400px] flex-col rounded-xl text-ink' : undefined}>
+    <Dialog open={open} origin={origin} onScrim={() => spec.dismissible !== false && !comment.trim() && close({ id: '__dismiss' })}
+      panel={spec.mascot ? 'relative mt-[112px] flex max-h-[calc(100%-112px)] w-full max-w-[400px] flex-col rounded-xl text-ink'
+        : spec.comment ? 'flex max-h-full w-full max-w-[400px] flex-col overflow-hidden rounded-xl bg-surface text-ink sm:max-w-[720px]' : undefined}>
       {/* spec.mascot: Wolfrium's fox girl peeking over the top edge, her fingers on the panel (design/mascota, borde_s3). */}
       {spec.mascot && (
         <img src={MASCOT_PEEK} alt="" aria-hidden="true"
           className="pointer-events-none absolute left-1/2 z-10 w-[168px] max-w-none -translate-x-1/2 select-none"
           style={{ bottom: 'calc(100% - 11px)' }} />
       )}
-      {spec.wave
-        ? <DistortionWave ref={wave} type="vertical" palette="sunset" cornerRadius={12} live={false} className="wave-root overflow-hidden rounded-xl bg-surface">{body}</DistortionWave>
-        : body}
+      {spec.wave ? <div className="overflow-hidden rounded-xl bg-surface">{body}</div> : body}
     </Dialog>
   );
 }
 
 // ---------------------------------------------------------------- text input
 
-export function Input({ spec, open, close }) {
-  const [text, setText] = useState(spec.value ?? '');
+// spec.bytes: the game counts bytes, 'utf8' or 'sjis' (one for Latin letters and half-width kana, two for the rest).
+const byteSize = (ch, kind) => {
+  const n = ch.codePointAt(0);
+  if (kind === 'sjis') return n < 0x80 || (n >= 0xff61 && n <= 0xff9f) ? 1 : 2;
+  return n < 0x80 ? 1 : n < 0x800 ? 2 : n < 0x10000 ? 3 : 4;
+};
+const used = (text, kind) => (kind ? [...text].reduce((n, ch) => n + byteSize(ch, kind), 0) : [...text].length);
+
+export function Input({ spec, open, close, reply }) {
+  const [text, setValue] = useState(spec.value ?? '');
+  const setText = value => {
+    let next = value;
+    if (spec.bytes && spec.maxLength > 0) while (used(next, spec.bytes) > spec.maxLength) next = [...next].slice(0, -1).join('');
+    setValue(next);
+    if (spec.live) reply({ id: 'text', value: next });
+  };
   const field = useRef(null);
   const max = spec.maxLength > 0 ? spec.maxLength : 0;
   useEffect(() => {
@@ -470,7 +575,7 @@ export function Input({ spec, open, close }) {
         <BoardInput ref={field} value={text} onChange={setText} maxLength={max || undefined} aria-label={spec.title}
           autoComplete="off" spellCheck={false} onKeyDown={e => { if (e.key === 'Enter') press('ok'); }}
           fieldClassName="h-[52px] rounded-xl"
-          trailingAddon={max > 0 ? <span className="pr-3 text-xs tabular-nums text-text-tertiary">{[...text].length}/{max}</span> : undefined} />
+          trailingAddon={max > 0 ? <span className="pr-3 text-xs tabular-nums text-text-tertiary">{used(text, spec.bytes)}/{max}</span> : undefined} />
       </div>
       <Buttons buttons={buttons} onPress={press} />
     </Dialog>

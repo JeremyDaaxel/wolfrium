@@ -11,6 +11,7 @@ import java.security.MessageDigest;
 import java.text.Normalizer;
 import java.util.*;
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 /** Per-game font catalogue. Only fonts explicitly imported in Settings are shared between games. */
 public final class GameFonts {
@@ -18,8 +19,6 @@ public final class GameFonts {
     private final Map<String, List<Entry>> byName = new HashMap<>();
     private final AssetManager assets;
     private final Map<String, Typeface> loaded = new HashMap<>();
-    /** Retrom's font, loaded once (17 MB). */
-    private Typeface noto;
     private final java.util.function.Consumer<String> log;
 
     GameFonts(AssetManager assets, java.util.function.Consumer<String> log) {
@@ -104,37 +103,78 @@ public final class GameFonts {
         return null;
     }
 
+    /** Free fonts of the APK standing in for the Windows ones: same widths as MS Gothic, MS Mincho, Arial, Times and Cambria. */
+    private Typeface bundled(String file) {
+        try { return new Typeface.Builder(assets,"wolfrium/fonts/"+file).build(); } catch (RuntimeException e) { return null; }
+    }
+
+    private static Typeface or(Typeface face, Typeface other) { return face != null ? face : other; }
+
+    /**
+     * Noto Sans JP Regular (OFL), which the Kirikiri engine already carries. The weight only tells apart the faces of
+     * families with their own widths: Android returns the same Typeface for the same asset and settings.
+     */
+    private Typeface japanese(int weight) {
+        try {
+            Typeface.Builder b = new Typeface.Builder(assets,"notosansjp-regular.otf");
+            return or((weight == 0 ? b : b.setWeight(weight)).build(), Typeface.SANS_SERIF);
+        } catch (RuntimeException e) { return Typeface.SANS_SERIF; }
+    }
+
+    /** MS PGothic and MS UI Gothic: the Japanese sans with every letter fitted to the width it has on the PC. */
+    private Typeface fitted(String family, int weight) {
+        Typeface face = japanese(weight);
+        try (InputStream in = assets.open("wolfrium/fonts/cells.json")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            for (int n; (n = in.read(buffer)) != -1;) out.write(buffer,0,n);
+            JSONObject runs = new JSONObject(out.toString("UTF-8")).getJSONObject(family);
+            short[] widths = new short[0x10000];
+            for (Iterator<String> it = runs.keys(); it.hasNext();) {
+                String first = it.next();
+                JSONArray run = runs.getJSONArray(first);
+                for (int i = 0, cp = Integer.parseInt(first,16); i < run.length(); i++) widths[cp + i] = (short) run.getInt(i);
+            }
+            WolfUi.fit(face, widths);
+        } catch (IOException | org.json.JSONException e) { log.accept("Sin anchos de " + family); }
+        return face;
+    }
+
     private Typeface substitute(String name) {
         switch (key(name)) {
-            case "arial": case "segoeui": case "tahoma": case "verdana": return Typeface.SANS_SERIF;
-            case "arialblack": return Typeface.create("sans-serif-black",Typeface.NORMAL);
-            case "timesnewroman": case "georgia": return Typeface.SERIF;
-            case "msgothic": case "msゴシック": case "consolas": return Typeface.MONOSPACE;
-            case "mspgothic": case "mspゴシック": return Typeface.SANS_SERIF;
-            default: {
-                // A PC without the font (Meiryo on the reference PC) draws Courier New, but the games are made on PCs
-                // that have it (Japanese Windows), so the look they were designed for is a proportional Japanese sans.
-                // At the user's request missing fonts use Retrom's font (Noto Sans SC, OFL), already in the APK for
-                // the web mode: it is what made Chamber and My Cool Maid look like the user's PC. Courier stays as
-                // the fallback if that asset is missing.
-                // Variable font whose default master is Thin (wght 100): Retrom instantiates wght 400
-                // (wolf-media font.rs DEFAULT_VARIABLE_WEIGHT_FLOOR); without it the text came out hairline thin.
-                if (noto == null) {
-                    try { noto = new Typeface.Builder(assets, "lab/font.ttf").setFontVariationSettings("'wght' 400").build(); } catch (RuntimeException ignored) {}
-                }
-                if (noto != null) return noto;
-                Typeface courier = find("Courier New");
-                if (courier != null) return courier;
-                Typeface prime = new Typeface.Builder(assets,"wolfrium/CourierPrime-Regular.ttf").build();
-                return prime != null ? prime : Typeface.MONOSPACE;
+            case "arial": return or(bundled("Arimo.ttf"), Typeface.SANS_SERIF);
+            case "segoeui": case "tahoma": case "verdana": return Typeface.SANS_SERIF;
+            case "arialblack": return or(bundled("ArchivoBlack-Regular.ttf"), Typeface.create("sans-serif-black",Typeface.NORMAL));
+            case "impact": return or(bundled("Anton-Regular.ttf"), Typeface.create("sans-serif-condensed",Typeface.BOLD));
+            case "timesnewroman": return or(bundled("Tinos-Regular.ttf"), Typeface.SERIF);
+            case "cambria": return or(bundled("Caladea-Regular.ttf"), Typeface.SERIF);
+            case "georgia": return Typeface.SERIF;
+            case "msmincho": case "ms明朝": case "mspmincho": case "msp明朝": case "yumincho": case "游明朝":
+                return or(bundled("BIZUDMincho-Regular.ttf"), Typeface.SERIF);
+            case "msgothic": case "msゴシック": {
+                Typeface face = bundled("BIZUDGothic-Regular.ttf");
+                if (face != null) return face;
+                WolfUi.fit(Typeface.MONOSPACE, null);
+                return Typeface.MONOSPACE;
             }
+            case "mspgothic": case "mspゴシック": return fitted("mspgothic", 400);
+            case "msuigothic": return fitted("msuigothic", 390);
+            case "consolas": return Typeface.MONOSPACE;
+            case "couriernew": case "courier": {
+                Typeface prime = new Typeface.Builder(assets,"wolfrium/CourierPrime-Regular.ttf").build();
+                return or(prime, Typeface.MONOSPACE);
+            }
+            // A PC without the font (Meiryo on the reference PC) draws Courier New, but the games are made on PCs that have
+            // it (Japanese Windows): the look they were designed for is a proportional Japanese sans.
+            default: return japanese(0);
         }
     }
 
-    void resolve(File game, Collection<String> inventory, File shared, JSONArray names, Typeface[] result) {
+    void resolve(java.util.function.Function<String, File> game, Collection<String> inventory, File shared, JSONArray names, Typeface[] result) {
+        WolfUi.fits.clear();
         if (names == null) return;
         try {
-            File dir = game == null ? null : new File(game,"json/fonts");
+            File dir = game == null ? null : game.apply("fonts"); // json/fonts
             String[] files = dir == null ? assets.list("fonts") : dir.list();
             if (files != null) {
                 Arrays.sort(files);
@@ -144,7 +184,7 @@ public final class GameFonts {
         List<String> paths = new ArrayList<>();
         for (String path : inventory) if (path.startsWith("Data/") && isFont(path)) paths.add(path);
         Collections.sort(paths);
-        for (String path : paths) add(game == null ? null : new File(game,path),path,false);
+        for (String path : paths) add(game == null ? null : game.apply(path),path,false);
         File[] additional = shared.listFiles();
         if (additional != null) {
             Arrays.sort(additional);

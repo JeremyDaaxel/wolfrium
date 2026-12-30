@@ -1,0 +1,50 @@
+diff --git a/main.cpp b/main.cpp
+index c69183e..7b90859 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -113,7 +113,7 @@ protected:
+ 		tTJSVariant proc     = (tTVInteger)(tjs_intptr_t)receiver;
+ 		tTJSVariant userdata = (tTVInteger)(tjs_intptr_t)objthis;
+ 		tTJSVariant *p[] = {&mode, &proc, &userdata};
+-		if (objthis->FuncCall(0, TJS_W("registerMessageReceiver"), NULL, NULL, 4, p, objthis) != TJS_S_OK) {
++		if (objthis->FuncCall(0, TJS_W("registerMessageReceiver"), NULL, NULL, 3, p, objthis) != TJS_S_OK) {
+ 			TVPThrowExceptionMessage(TJS_W("can't regist user message receiver"));
+ 		}
+ 	}
+@@ -133,6 +133,13 @@ protected:
+ 
+ 	vector<SigChecker*> checkers;
+ 
++	// generic builds deliver the message to every window: only the owner may touch the sender,
++	// because another window can already have deleted it (compares pointers only)
++	bool owns(const SigChecker *sender) const {
++		for (size_t i = 0; i < checkers.size(); i++) if (checkers[i] == sender) return sender != NULL;
++		return false;
++	}
++
+ 	// 実行スレッド
+ 	static void checkThread(void *data) {
+ 		((SigChecker*)data)->start();
+@@ -161,16 +168,16 @@ protected:
+ 		if (Message->Msg == WM_SIGCHECKPROGRESS) {
+ 			iTJSDispatch2 *obj = (iTJSDispatch2*)userdata;
+ 			WindowSigCheck *self = ncbInstanceAdaptor<WindowSigCheck>::GetNativeInstance(obj);
+-			if (self) {
+-				self->eventProgress(reinterpret_cast<SigChecker*>((tjs_intptr_t)Message->WParam));
+-			}
++			SigChecker *sender = reinterpret_cast<SigChecker*>((tjs_intptr_t)Message->WParam);
++			if (!self || !self->owns(sender)) return false;
++			self->eventProgress(sender);
+ 			return true;
+ 		} else if (Message->Msg == WM_SIGCHECKDONE) {
+ 			iTJSDispatch2 *obj = (iTJSDispatch2*)userdata;
+ 			WindowSigCheck *self = ncbInstanceAdaptor<WindowSigCheck>::GetNativeInstance(obj);
+-			if (self) {
+-				self->eventDone(reinterpret_cast<SigChecker*>((tjs_intptr_t)Message->WParam));
+-			}
++			SigChecker *sender = reinterpret_cast<SigChecker*>((tjs_intptr_t)Message->WParam);
++			if (!self || !self->owns(sender)) return false;
++			self->eventDone(sender);
+ 			return true;
+ 		}
+ 		return false;

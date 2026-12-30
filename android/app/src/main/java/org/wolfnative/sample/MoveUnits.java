@@ -19,7 +19,9 @@ final class MoveUnits {
     static int perHalfTile(int tile) { return tile * 2; }
 
     // Route 47 uses the next N updates for the wait. The following operation runs on N+1.
-    static long afterWait(long now, int frames) { return now + 1 + Math.max(0, frames); }
+    // N is time like any other wait, not turns (FrameStep; route-slow).
+    static int turns(int frames) { return (Math.max(0, frames) + FrameStep.step - 1) / FrameStep.step; }
+    static long afterWait(long now, int frames) { return now + 1 + turns(frames); }
 
     /** Route 21, WOLF 2.22 FUN_00485b50, 00478430 and the screen Y calculation preceding 00478410.
      * dx/dy are precise (half-tile) units. Even a stationary jump owns the actor until landing. */
@@ -33,7 +35,7 @@ final class MoveUnits {
 
         void reset() { remaining = 0; }
         boolean active() { return remaining > 0; }
-        void tick() { if (remaining > 0) remaining--; }
+        void tick() { remaining = Math.max(0, remaining - FrameStep.step); }
 
         // Tick first. The last step lands exactly on the target, including for negative deltas.
         int position(int current, int target) {

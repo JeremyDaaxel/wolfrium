@@ -3,6 +3,7 @@ package org.wolfnative.sample;
 import android.graphics.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Engine-skinned UI drawing: 9-slice window and cursor, animated pause icon and text with \c[n] colours.
@@ -51,7 +52,7 @@ final class WolfUi {
     void nineSlice(Canvas c, Bitmap b, float x, float y, float w, float h, int alpha, PorterDuff.Mode mode) {
         Paint p = new Paint();
         p.setAlpha(alpha);
-        if (mode != null && b != null) p.setXfermode(new PorterDuffXfermode(mode));
+        if (mode != null && b != null) p.setXfermode(mode == PorterDuff.Mode.ADD ? SceneProbe.ADD : new PorterDuffXfermode(mode));
         nineSlice(c, b, x, y, w, h, p);
     }
 
@@ -67,19 +68,28 @@ final class WolfUi {
         float[] dy = {y, y + sy, y + h - sy, y + h};
         int[] ux = {0, sx, bw - sx, bw};
         int[] uy = {0, sy, bh - sy, bh};
-        for (int j = 0; j < 3; j++)
-            for (int i = 0; i < 3; i++) {
-                if (dx[i + 1] <= dx[i] || dy[j + 1] <= dy[j]) continue;
-                src.set(ux[i], uy[j], ux[i + 1], uy[j + 1]);
-                dst.set(dx[i], dy[j], dx[i + 1], dy[j + 1]);
-                c.drawBitmap(b, src, dst, p);
-            }
+        // Shared edges must be covered once. With AA two half-covered
+        // translucent slices let the backdrop through at half-pixel seams.
+        boolean aa = p.isAntiAlias();
+        if (aa) p.setAntiAlias(false);
+        try {
+            for (int j = 0; j < 3; j++)
+                for (int i = 0; i < 3; i++) {
+                    if (dx[i + 1] <= dx[i] || dy[j + 1] <= dy[j]) continue;
+                    src.set(ux[i], uy[j], ux[i + 1], uy[j + 1]);
+                    dst.set(dx[i], dy[j], dx[i + 1], dy[j + 1]);
+                    c.drawBitmap(b, src, dst, p);
+                }
+        } finally {
+            if (aa) p.setAntiAlias(true);
+        }
     }
 
     void window(Canvas c, float x, float y, float w, float h) { nineSlice(c, window, x, y, w, h, 255); }
 
-    void cursor(Canvas c, float x, float y, float w, float h, long clock) {
-        int alpha = 150 + (int) (105 * Math.abs(Math.sin(clock / 400.0)));
+    void cursor(Canvas c, float x, float y, float w, float h, long tick) {
+        // Solid white on black in the 2.22–3.691 probes: triangular pulse, ~3 levels/tick.
+        int alpha = 185 + Math.abs(70 - (int)(tick % 140) * 3 % 140);
         if (cursor == null) {
             Paint p = new Paint(); p.setColor(Color.argb(alpha / 2, 255, 255, 255));
             c.drawRect(x, y, x + w, y + h, p);
@@ -89,9 +99,9 @@ final class WolfUi {
         nineSlice(c, cursor, x, y, w, h, alpha, PorterDuff.Mode.ADD);
     }
 
-    void pauseIcon(Canvas c, float cx, float bottom, long clock) {
+    void pauseIcon(Canvas c, float cx, float bottom, long tick) {
         if (pause == null) return;
-        int fh = pause.getHeight() / Math.max(1, pauseFrames), frame = (int) (clock / 100) % Math.max(1, pauseFrames);
+        int fh = pause.getHeight() / Math.max(1, pauseFrames), frame = (int) ((tick / 5) % Math.max(1, pauseFrames));
         src.set(0, frame * fh, pause.getWidth(), frame * fh + fh);
         dst.set(cx - pause.getWidth() / 2f, bottom - fh, cx + pause.getWidth() / 2f, bottom);
         c.drawBitmap(pause, src, dst, null);
@@ -203,16 +213,73 @@ final class WolfUi {
         return b == null ? text : b.toString();
     }
 
+    /** Widths of the PC font for the typefaces standing in for it in the running game (see advance): 256ths of the size
+     * by character, 0 = the substitute's own width. NO_TABLE = MS Gothic's cells. */
+    static final Map<Typeface, short[]> fits = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final short[] NO_TABLE = {};
+    static void fit(Typeface face, short[] widths) { fits.put(face, widths == null ? NO_TABLE : widths); }
+
+    /** Width of a character in 256ths of the size, or 0 to keep the font's. */
+    private static int cell(short[] widths, int cp) { return widths == NO_TABLE ? halfWidth(cp) ? 128 : 0 : cp < widths.length ? widths[cp] : 0; }
+
+    /** Characters that take half the size in MS Gothic (hmtx of msgothic.ttc): Latin letters, digits and signs. The
+     * Japanese ones take the whole size in Android's fallback font too. */
+    static boolean halfWidth(int cp) {
+        if (cp < 0x20 || cp > 0x17f || cp > 0x7e && cp < 0xa0) return false;
+        switch (cp) { case 0xa7: case 0xa8: case 0xb0: case 0xb1: case 0xb4: case 0xb6: case 0xd7: case 0xf7: return false; default: return true; }
+    }
+
+    private static short[] fit(Paint paint) { return fits.isEmpty() || paint.getTypeface() == null ? null : fits.get(paint.getTypeface()); }
+
+    /**
+     * Paint.measureText with the widths of the PC font while another replaces it. MS PGothic gives a digit 0.5 of the size
+     * and the Japanese sans of the APK 0.555; Android's monospace 0.6 where MS Gothic has 0.5 (Twelve Races' Game.exe: 26
+     * letters of size 24 are 312 px), so lines written for the PC left the message window (The Holy Grail of Alharahn).
+     *
+     */
+    static float advance(Paint paint, String text) { short[] w = fit(paint); return w != null ? cells(null, text, 0, 0, paint, w) : paint.measureText(text); }
+
+    /** Canvas.drawText with the widths of {@link #advance}. */
+    static void drawText(Canvas c, String text, float x, float y, Paint paint) {
+        short[] w = fit(paint);
+        if (w != null) cells(c, text, x, y, paint, w); else c.drawText(text, x, y, paint);
+    }
+
+    /** Letters with a width of their own are fitted to it, the rest keeps its natural width. Returns the width. */
+    private static float cells(Canvas c, String text, float x, float y, Paint paint, short[] widths) {
+        float from = x;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i), end = i + Character.charCount(cp), cell = cell(widths, cp);
+            if (cell > 0) {
+                float width = paint.getTextSize() * cell / 256;
+                if (c != null && cp != ' ' && cp != 0x3000) {
+                    String letter = text.substring(i, end);
+                    float natural = paint.measureText(letter);
+                    if (natural > 0) paint.setTextScaleX(width / natural);
+                    try { c.drawText(letter, x, y, paint); } finally { paint.setTextScaleX(1); }
+                }
+                x += width;
+            } else {
+                while (end < text.length() && cell(widths, text.codePointAt(end)) == 0) end += Character.charCount(text.codePointAt(end));
+                String run = text.substring(i, end);
+                if (c != null) c.drawText(run, x, y, paint);
+                x += paint.measureText(run);
+            }
+            i = end;
+        }
+        return x - from;
+    }
+
     private float flush(Canvas c, StringBuilder run, float x, float baseline, int colorIndex, int alpha) {
         if (run.length() == 0) return x;
         String s = plainGlyphs(run.toString());
         run.setLength(0);
-        if (c == null) return x + paint.measureText(s);
+        if (c == null) return x + advance(paint, s);
         paint.setColor(Color.argb(alpha * 200 / 255, 0, 0, 0));
-        c.drawText(s, x + 1, baseline + 1, paint);
+        drawText(c, s, x + 1, baseline + 1, paint);
         int rgb = colors[Math.max(0, Math.min(colors.length - 1, colorIndex))];
         paint.setColor(Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
-        c.drawText(s, x, baseline, paint);
-        return x + paint.measureText(s);
+        drawText(c, s, x, baseline, paint);
+        return x + advance(paint, s);
     }
 }
