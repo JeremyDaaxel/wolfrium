@@ -1,16 +1,23 @@
 <p align="center">
-  <img src="assets/wolfrium-banner.png" alt="Wolfrium" width="100%">
+  <img src="assets/wolfrium-banner.png" alt="Wolfrium, WOLF RPG player for Android" width="100%">
 </p>
 
 <p align="center">
   <img src="assets/wolfrium-logo.png" alt="Wolfrium logo" width="120">
 </p>
 
-<h1 align="center">Wolfrium</h1>
+<h1 align="center">Wolfrium: WOLF RPG player for Android</h1>
 
 <p align="center">
-  <b>Open-source WOLF RPG player for Android.</b> Play <b>WOLF RPG Editor</b> (ウディタ) games natively on your phone.<br>
+  Play <b>WOLF RPG Editor</b> (Woditor, ウディタ) games natively on your phone. Free and open source.<br>
   No Windows emulation, no containers, no setup.
+</p>
+
+<p align="center">
+  <a href="https://github.com/JeremyDaaxel/wolfrium/releases/latest"><b>Download the APK</b></a> ·
+  <a href="https://jeremydaaxel.github.io/wolfrium/">Website</a> ·
+  <a href="https://jeremydaaxel.github.io/wolfrium/es/">Español</a> ·
+  <a href="https://jeremydaaxel.github.io/wolfrium/ja/">日本語</a>
 </p>
 
 <p align="center">
@@ -24,7 +31,7 @@
 
 ## What is it?
 
-Wolfrium is a WOLF RPG engine written in Java for Android. It reads a game's own data (maps, databases, common events, pictures, sound) and runs it directly on your phone. Add the game's folder, its `.zip`, `.rar` or `.7z`, or a game packed in a single `.exe`, and play.
+Looking for a WOLF RPG emulator for Android? Wolfrium does that job without emulating Windows: it is a WOLF RPG engine written in Java for Android. It reads a game's own data (maps, databases, common events, pictures, sound) and runs it directly on your phone. Add the game's folder, its `.zip`, `.rar` or `.7z`, or a game packed in a single `.exe`, and play.
 
 Kirikiri (`.xp3`) games are supported too, as an early beta.
 
@@ -123,6 +130,12 @@ Where to start in the engine: `Interpreter.java` (event commands), `MainActivity
 
 ## FAQ
 
+**Can I play WOLF RPG games on Android?**
+Yes. Install the [Wolfrium APK](https://github.com/JeremyDaaxel/wolfrium/releases/latest), copy your game to your phone, tap "Add game" and choose its folder or archive. You do not need Winlator or a PC.
+
+**How do I know if my game was made with WOLF RPG Editor?**
+Its folder has a `Game.exe` next to a `Data` folder or a `Data.wolf` file, and often a `Config.exe`.
+
 **Is Wolfrium a WOLF RPG emulator?**
 Not exactly. It does not emulate Windows: it is a native player that reads the game's data and runs it.
 
@@ -134,6 +147,10 @@ No. Only WOLF RPG Editor (ウディタ / WOLF RPGエディター) and Kirikiri g
 
 **Can I use my PC saves?**
 Yes in WOLF 2 games and in several WOLF 3 versions, from the game's page.
+
+## Contributing
+
+Tell us about a game that behaves differently than on PC, improve a translation, or send a fix: see [CONTRIBUTING.md](CONTRIBUTING.md). If Wolfrium is useful to you, a ⭐ helps other players find it.
 
 ## License
 

@@ -1,0 +1,40 @@
+name: A game does not work well
+description: A game does not open, stops, or looks different than on PC.
+title: "[Game] "
+labels: ["bug"]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Game and version
+      placeholder: Name of the game, version and store code if it has one
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Wolfrium version
+      placeholder: 1.0.3
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options:
+        - WOLF RPG Editor 1 or 2
+        - WOLF RPG Editor 3
+        - WOLF RPG Pro
+        - Kirikiri
+        - I don't know
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens, and where in the game
+      description: What you did, what you saw, and what the PC version does. A screenshot helps. Please do not upload the game's files.
+    validations:
+      required: true
